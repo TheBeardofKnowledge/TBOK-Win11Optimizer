@@ -7969,7 +7969,7 @@ endlocal & exit /b %TBOK_EXIT_RC%
 ::TBOK-REMOTE-PS::
 ::TBOK-REMOTE-PS::$remoteDirectory = Join-Path $env:ProgramData ('TBOK-' + [guid]::NewGuid().ToString('N'))
 ::TBOK-REMOTE-PS::$remoteBatchName = Split-Path -Leaf $BatchPath
-::TBOK-REMOTE-PS::$remoteBatchPath = Join-Path $remoteDirectory $remoteBatchName
+::TBOK-REMOTE-PS::$remoteBatchPath = $null
 ::TBOK-REMOTE-PS::$session = $null
 ::TBOK-REMOTE-PS::$targetExitCode = $null
 ::TBOK-REMOTE-PS::$controllerExitCode = 0
