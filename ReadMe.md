@@ -3,7 +3,7 @@
 <p align="center">
 <img src="https://github.com/TheBeardofKnowledge/TBOK-Win11Optimizer/blob/main/TBOK1.8.1menu.png" />
 </p>
-# TBOK Windows Performance Optimizer
+
 
 A business-ready, hardware-aware and edition-aware Windows 10 and Windows 11 configuration and cleanup script for personal PCs and managed workstations.
 
@@ -297,5 +297,7 @@ When reporting an issue on GitHub, please attach the log.
 ---
 
 MORE TO COME, but only after testing. I am not going to add anything that is a placebo or an unverified improvement in testing.
+
+
 *Excluding Raphire's sysprep mode for default profile application.
 **Effects vary by Windows build, hardware and workload. Review the code and test on representative devices before broad deployment; no optimizer can guarantee that every feature or application stays unaffected. Some operations depend on the Windows edition or hardware and may be skipped or fail, so review the log after each run. Some settings are tradeoffs or preferences, so potentially disruptive choices are opt-in through switches. Settings can still affect application behavior, accessibility, security tooling or performance on a particular device. Measure performance before and after rather than assuming a particular improvement. Changes can affect user workflows, and you can reverse them with Undo.
