@@ -1,153 +1,125 @@
 :: Requirements - Windows 10 or Windows 11 with Windows PowerShell 5.1
-:: Hello - if youre reading this its because you don't just blindly apply scripts "willy nilly"
-:: You want to know the meat and potatoes of what its doing - NO "TRUST ME BRO" LOGIC
-:: I respect that, and honestly, it's the only way you should run a script you didn't make
-:: This script is a combination of my 25 plus years of IT experience with Windows as an IT admin
-:: While it is nothing slick or polished - it gets down to the essentials that I believe
-:: should be the standard in a Windows Install to function properly without the excess nobody but MS asked for
-:: I've taken the steps to painfully document each section - please read them
-::
-:: The main issue I had with debloat and optimization scripts is that most of them did not
-:: make hardware aware changes to the applicable items, they just blindly applied settings that
-:: don't always benefit each pc, then they disable items that can actually help your pc run better because
-:: they didnt take the time to learn how they work, and they actually don't address the root cause.
-:: The second issue I had is Microsoft has moved many settings to be a per-user item, yet they dont end up applying the
-:: settings to all users of a pc, including future users, and without breaking any useful features.
-::
-:: The aim for this is to have a simple script you can either directly run on a pc or push to a machine
-:: on the network and have it automatically Optimize the system without you touching anything
-:: No GUI, no decision, just every good change that makes Windows run better applied with logic.
-:: If you don't understand something here, just ask, my DM's and comments on social media are open
-:: You can always connect with me through the links in my bio page.
-:: If you have an issue or want to request a feature, please request it on GitHub, and .log files are appreciated for issues.
-:: If you want to learn more about each command, use what I use learn.microsoft.com
-:: Microsoft did a pretty good job of documenting most of these settings, except MMAgent and some gaming tweaks
-:: Tweaks that are community derived were tested to verify they work, and are labeled as such.
-:: 
-:: You can now run this script using the following switches for a menuless run:
-::  /OPTIMIZE - runs the main optimize routine and debloat
-::    with opt-in Options
-::    /allowforceclose - opt in to AutoEndTasks, which may force-close apps at shutdown
-::      (without it, Optimize removes AutoEndTasks; Tools option 6 toggles it per user)
-::    /resetexplorerviews - opt in to resetting per-user Explorer folder views
-::  /CLEANUP - Agressive but safe disk cleanup using my BeardSweeper script
-::  /GAMING - apply windows performance gaming tweaks
-::  /WINGET - full auto software update using WinGet
-::  /AUDIT - DRY-RUN performs a read-only workstation performance and configuration audit
-::  /RESTART - restarts the computer after all requested noninteractive operations complete successfully
-::  /NEWLOG - starts a new log file for the workstation being run on, if not it will reuse existing
-:: REMOTE LAN PC USE
-::  /REMOTE %COMPUTERNAME% - copies TBOK to the remote workstation and executes the requested
-::    noninteractive operations there, retrieves logs to the local script directory,
-::    and processes /RESTART only if successful after artifact retrieval completes
-::  /REMOTELIST FILENAME.txt - runs the requested operations on each computer listed in FILE,
-::    3 computers at a time by default. Set TBOK_REMOTEJOBS to change the number.
-::    One computer hostname per line. Blank lines and # are ignored.
-:: Runtime policy: read-only inventory may run in parallel; registry, service, task, AppX removal, servicing, and undo remain serialized.
-::    Example:
-::    TBOKwinOptimizer-Vx-x-x.bat /OPTIMIZE /CLEANUP /RESTART /REMOTELIST computers.txt
-::    Target pc Requirements for /remote and /Remotelist:
-::    The destination must accept WS-Management remoting connections
-::    The source account you run the script with must have administrative rights on the remote computer
-:: NEW IN VERSION 1.8.0
-::  /UNDO - RESTORE ORIGINAL PRE-TBOK STATE
-::    Previous versions relied on system restore and registry backups, registry backups are now replaced.
-::    Before TBOK changes a supported system setting, it captures that setting's
-::    original state, then uses those records to generate a computer-specific Undo
-::    package under: %ProgramData%\TBOK\Undo\Original
-::    The generated Undo script is stored as TBOK-Undo-Original.cmd and follows the script logical operating order.
-::    When Undo is requested, the package is validated and run directly. It restores
-::    settings using the same Windows methods TBOK used to change them,
-::    including registry values, services, scheduled tasks, BCD settings, power
-::    configuration, pagefile settings, supported MMAgent features, and other
-::    captured Optimize or Gaming settings.
-::
-::    The first state captured for each setting is preserved. Running /OPTIMIZE or
-::    /GAMING multiple times does not replace the original pre-TBOK value. If both
-::    operations are run at different times, the Undo package is rebuilt from the
-::    cumulative original-state records and restores changes captured from both.
-::    This means multiple runs won't overwrite the original values captured
-::    Before Undo runs, TBOK validates the package's computer identity, MachineGuid,
-::    ACL, committed status, and SHA-256 hash. The package is restricted to SYSTEM
-::    and the built-in local Administrators group. Undo results are logged, and a
-::    restart is offered only after the generated restoration procedure completes.
-::    /UNDO can be run locally, through /REMOTE, or through /REMOTELIST. Remote Undo
-::    always uses the target computer's local Undo package. It never uses recovery
-::    data captured from the controller or another computer.
-::
-::    *IMPORTANT:
-::    /UNDO restores supported configuration changes made by /OPTIMIZE and /GAMING.
-::    It does not recreate files deleted by /CLEANUP, downgrade applications updated
-::    by /WINGET, or reverse DISM component servicing. AppX packages removed by Debloat
-::    are reinstalled through WinGet during Undo Optimize and Undo All when the PC is online.
-::    Windows System Restore remains available as an additional recovery
-::    option when broader system rollback is required.
-::    Can I just say that this section was a PITA to create. That is all.
-
-::turn off echoing all commands
+::  turn off echoing all commands
 @ECHO OFF
-:: Set a high-contrast console color scheme.
+REM Hello - if youre reading this its because you don't just blindly apply scripts "willy nilly"
+REM You want to know the meat and potatoes of what its doing - NO "TRUST ME BRO" LOGIC
+REM I respect that, and honestly, it's the only way you should run a script you didn't make
+REM This script is a combination of my 25 plus years of IT experience with Windows as an IT admin
+REM While it is nothing slick or polished - it gets down to the essentials that I believe
+REM should be the standard in a Windows Install to function properly without the excess nobody but MS asked for
+REM I've taken the steps to painfully document each section - please read them
+
+REM The main issue I had with debloat and optimization scripts is that most of them did not
+REM make hardware aware changes to the applicable items, they just blindly applied settings that
+REM don't always benefit each pc, then they disable items that can actually help your pc run better because
+REM they didnt take the time to learn how they work, and they actually don't address the root cause.
+REM The second issue I had is Microsoft has moved many settings to be a per-user item, yet they dont end up applying the
+REM settings to all users of a pc, including future users, and without breaking any useful features.
+
+REM The aim for this is to have a simple script you can either directly run on a pc or push to a machine
+REM on the network and have it automatically Optimize the system without you touching anything
+REM No GUI, no decision, just every good change that makes Windows run better applied with logic.
+REM If you don't understand something here, just ask, my DM's and comments on social media are open
+REM You can always connect with me through the links in my bio page.
+REM If you have an issue or want to request a feature, please request it on GitHub, and .log files are appreciated for issues.
+REM If you want to learn more about each command, use what I use learn.microsoft.com
+REM Microsoft did a pretty good job of documenting most of these settings, except MMAgent and some gaming tweaks
+REM Tweaks that are community derived were tested to verify they work, and are labeled as such.
+
+REM You can now run this script using the following switches for a menuless run:
+REM  /OPTIMIZE - runs the main optimize routine and debloat
+REM    with opt-in Options
+REM    /allowforceclose - opt in to AutoEndTasks, which may force-close apps at shutdown
+REM      (without it, Optimize removes AutoEndTasks; Tools option 9 toggles it per user)
+REM    /resetexplorerviews - opt in to resetting per-user Explorer folder views
+REM  /CLEANUP - Agressive but safe disk cleanup using my BeardSweeper script
+REM  /GAMING - apply windows performance gaming tweaks
+REM  /WINGET - full auto software update using WinGet
+REM  /AUDIT - DRY-RUN performs a read-only workstation performance and configuration audit
+REM  /RESTART - restarts the computer after all requested noninteractive operations complete successfully
+REM  /NEWLOG - starts a new log file for the workstation being run on, if not it will reuse existing
+REM REMOTE LAN PC USE
+REM  /REMOTE %COMPUTERNAME% - copies TBOK to the remote workstation and executes the requested
+REM    noninteractive operations there, retrieves logs to the local script directory,
+REM    and processes /RESTART only if successful after artifact retrieval completes
+REM  /REMOTELIST FILENAME.txt - runs the requested operations on each computer listed in FILE,
+REM    3 computers at a time by default. Set TBOK_REMOTEJOBS to change the number.
+REM    One computer hostname per line. Blank lines and # are ignored.
+REM Runtime policy: read-only inventory may run in parallel; registry, service, task, AppX removal, servicing, and undo remain serialized.
+REM    Example:
+REM    TBOKwinOptimizer-Vx-x-x.bat /OPTIMIZE /CLEANUP /RESTART /REMOTELIST computers.txt
+REM    Target pc Requirements for /remote and /Remotelist:
+REM    The destination must accept WS-Management remoting connections
+REM    The source account you run the script with must have administrative rights on the remote computer
+REM NEW IN VERSION 1.8.0
+REM  /UNDO - RESTORE ORIGINAL PRE-TBOK STATE
+REM    Previous versions relied on system restore and registry backups, registry backups are now replaced.
+REM    Before TBOK changes a supported system setting, it captures that setting's
+REM    current value, then uses those records to generate a computer-specific Undo Script
+REM    package under: %ProgramData%\TBOK\Undo\Original
+REM    The generated Undo script is stored as TBOK-Undo-Original.cmd and follows the script logical operating order.
+REM    When Undo is requested, the package is validated and run directly. It restores
+REM    settings using the same Windows methods TBOK used to change them,including registry values, services,
+REM    scheduled tasks, BCD settings, power configuration, pagefile settings, supported MMAgent features, and other
+REM    captured Optimize or Gaming settings.
+REM    No restoring windows defaults - it restores what you had before you ran the script.
+REM    The first state captured for each setting is preserved. Running /OPTIMIZE or /GAMING multiple times does not replace the original pre-TBOK value. If both
+REM    operations are run at different times, the Undo package is rebuilt from the cumulative original-state records and restores changes captured from both.
+REM    This means multiple runs won't overwrite the original values captured before Undo runs, TBOK validates the package's computer identity, MachineGuid,
+REM    ACL, committed status, and SHA-256 hash. The package is restricted to SYSTEM and the built-in local Administrators group. Undo results are logged,
+REM    and a restart is offered only after the generated restoration procedure completes.
+REM    /UNDO can be run locally, through /REMOTE, or through /REMOTELIST. Remote Undo always uses the target computer's local Undo package.
+REM    It never uses recovery data captured from the controller or another computer.
+REM  
+REM    *IMPORTANT:
+REM    /UNDO restores supported configuration changes made by /OPTIMIZE and /GAMING.
+REM    It does not recreate files deleted by /CLEANUP, downgrade applications updated by /WINGET, or reverse DISM component servicing.
+REM     AppX packages removed by Debloat are reinstalled through WinGet during Undo Optimize and Undo All when the PC is online.
+REM    Windows System Restore remains available as an additional recovery option when broader system rollback is required.
+REM    Can I just say that this UNDO section was a PITA to create, but very worthwhile. That is all.
+
+
+REM Set a high-contrast console color scheme.
 color f0
 
-::enable holding variables during script,explicitely enable command extensions, disable variable expansions
+REM  enable holding variables during script,explicitely enable command extensions, disable variable expansions
 setlocal EnableExtensions DisableDelayedExpansion
 
-:: Capture the script's full path and directory while delayed expansion is
-:: disabled. Reuse these values after delayed expansion is enabled so a literal ! in the script path is not removed by CMD.
+REM Capture the script's full path and directory while delayed expansion is
+REM disabled. Reuse these values after delayed expansion is enabled so a literal ! in the script path is not removed by CMD.
 set "TBOK_SCRIPT_PATH=%~f0"
 set "TBOK_SCRIPT_DIR=%~dp0"
 
-::add ANSI color support
+REM   add ANSI color support
 for /f %%A in ('echo prompt $E^| cmd') do set "ESC=%%A"
-::resets color to black background white text
+REM   resets color to black background white text
 set "CLR_RESET=%ESC%[30;107m"
-::Blue
+REM   Blue
 set "CLR_TITLE=%ESC%[34m"
-::Black
+REM   Black
 set "CLR_MENU=%ESC%[30m"
-::Blue
+REM   Blue
 set "CLR_OPTION=%ESC%[34m"
-::Green
+REM   Green
 set "CLR_INFO=%ESC%[32m"
-::Red
+REM   Red
 set "CLR_WARN=%ESC%[31m"
-::Purple
+REM   Purple
 set "CLR_STATUS=%ESC%[35m"
-::individual colors
+REM   individual colors
 set "CLR_RED=%ESC%[91m"
 set "CLR_GREEN=%ESC%[92m"
 set "CLR_YELLOW=%ESC%[38;2;205;85;0m"
-set "CLR_BLUE=%ESC%[94m"
 set "CLR_CYAN=%ESC%[96m"
-set "CLR_WHITE=%ESC%[97m"
 
-::Script release version and release date
+REM   Script release version and release date
 :ScriptVersion
-set "VERSION=1.8.0"
-set "VERDATE=12-11-2026"
+set "VERSION=1.8.1"
+set "VERDATE=12-15-2026"
 
-::TBOK-UPDATE-START::
-:: Compare against the actual BAT asset in the latest official GitHub Release.
-if defined TBOK_SKIP_AUTO_UPDATE goto :AutoUpdateComplete
-cls
-echo Checking the TBOKwinOptimizer.bat asset in the latest official GitHub Release...
-set "TBOK_UPDATE_RESULT=%TEMP%\TBOK-Update-%RANDOM%-%RANDOM%.exit"
-call :CheckForUpdates
-if errorlevel 10 (
-    for /f "usebackq delims=" %%R in ("%TBOK_UPDATE_RESULT%") do (
-        del /q "%TBOK_UPDATE_RESULT%" >nul 2>&1
-        exit /b %%R
-    )
-    del /q "%TBOK_UPDATE_RESULT%" >nul 2>&1
-    exit /b 1
-)
-if exist "%TBOK_UPDATE_RESULT%" del /q "%TBOK_UPDATE_RESULT%" >nul 2>&1
-set "TBOK_UPDATE_RESULT="
-
-:AutoUpdateComplete
-::TBOK-UPDATE-END::
 :Elevation
-:: Automatically check for and obtain administrative elevation, retain working directory, allow special characters in path names
+REM Automatically check for and obtain administrative elevation, retain working directory, allow special characters in path names
+cls
 echo Checking for Admin permissions using fltmc, No changes are being made at this time.
 
 "%SystemRoot%\System32\fltmc.exe" >nul 2>&1
@@ -158,7 +130,7 @@ if defined TBOK_REMOTE_EXECUTION (
     exit /b 5
 )
 
-::verify that powershell has not been removed
+REM   verify that powershell has not been removed - yes, this problem exists, why, IDK
 if not exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" (
     
     echo ERROR: Windows PowerShell is unavailable.
@@ -174,9 +146,8 @@ set "ELEVATE_SCRIPT=%TBOK_SCRIPT_PATH%"
 set "ELEVATE_WORKDIR=%SystemRoot%\System32"
 set "ELEVATE_ARGUMENTS=%*"
 
-:: An argument-free launch is the interactive menu experience. The unelevated launcher exits after starting the elevated window.
-::
-:: A launch containing command-line arguments waits for completion so RMM,remote execution, deployment tools, and wrapper scripts receive the elevated TBOK process's actual exit code.
+REM An argument-free launch is the interactive menu experience. The unelevated launcher exits after starting the elevated window.
+REM A launch containing command-line arguments waits for completion so RMM,remote execution, deployment tools, and wrapper scripts receive the elevated TBOK process's actual exit code.
 if "%~1"=="" (
     set "ELEVATE_WAIT_FOR_RESULT=0"
 ) else (
@@ -228,9 +199,9 @@ exit /b %ELEVATE_RC%
 
 :GotPrivileges
 cls
-:: Establish a known-valid local working directory after elevation.
-:: The script and output paths remain absolute through TBOK_SCRIPT_PATH
-:: and TBOK_SCRIPT_DIR, so this does not change their locations.
+REM Establish a known-valid local working directory after elevation.
+REM The script and output paths remain absolute through TBOK_SCRIPT_PATH
+REM and TBOK_SCRIPT_DIR, so this does not change their locations.
 cd /d "%SystemRoot%\System32" >nul 2>&1
 if errorlevel 1 (
     echo ERROR: TBOK could not establish a valid System32 working directory.
@@ -240,7 +211,7 @@ TITLE TBOK Windows Performance Optimizer Version %version% %verdate%
 ECHO Script elevated successfully
 
 
-::ECHO Checking PowerShell Requirements
+REM  ECHO Checking PowerShell Requirements
 call :CheckPowerShellRequirements
 
 if errorlevel 1 (
@@ -263,9 +234,15 @@ if "%~1"=="" (
 
 goto :TBOK-MAIN
 
+:BEGIN-SCRIPT-HELPERS
+REM Helper families are grouped by how often they are called, so CMD finds the
+REM most frequent CALL targets with a short search.
+REM Private branch labels remain physically attached to their owning helper.
+REM Main execution skips this library through GOTO :TBOK-MAIN.
+
 :DetectNpu
-:: Fix20: TBOK_HAS_NPU=1 when Windows lists a neural processor in Device Manager
-:: (device class ComputeAccelerator). Copilot+ features require one.
+REM Helper to determine copilot-plus pc -TBOK_HAS_NPU=1 when Windows lists a neural processor in Device Manager
+REM (device class ComputeAccelerator). Copilot+ features require one.
 set "TBOK_HAS_NPU=0"
 set "TBOK_NPU_NAME="
 for /f "tokens=1,* delims=|" %%A in ('powershell.exe -NoLogo -NoProfile -NonInteractive -Command "try{$n=@(Get-CimInstance Win32_PnPEntity -ErrorAction Stop|Where-Object{$_.PNPClass -eq 'ComputeAccelerator'});if($n.Count){'1|'+$n[0].Name}else{'0|none'}}catch{'0|query failed'}" 2^>nul') do (
@@ -277,8 +254,8 @@ call :LOG Neural processor: !TBOK_NPU_NAME!
 exit /b 0
 
 :ResolveSettingGates
-:: Fix15: Windows build and installed Office versions for build- and product-specific settings.
-:: TBOK_OS_BUILD stays 0 when unknown, which keeps the earlier always-apply behavior.
+REM Windows build and installed Office versions for build- and product-specific settings.
+REM TBOK_OS_BUILD stays 0 when unknown, which keeps the earlier always-apply behavior.
 set "TBOK_OS_BUILD=0"
 for /f "tokens=2,*" %%A in ('%SystemRoot%\System32\reg.exe query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v CurrentBuildNumber 2^>nul') do if /I "%%A"=="REG_SZ" set "TBOK_OS_BUILD=%%B"
 for /f "delims=0123456789" %%A in ("%TBOK_OS_BUILD%") do set "TBOK_OS_BUILD=0"
@@ -295,13 +272,13 @@ if defined TBOK_OFFICE16 set "TBOK_OFFICE_VERSIONS=%TBOK_OFFICE_VERSIONS% 16.0"
 exit /b 0
 
 :ApplyDxUserGlobalSettings
-:: Fix17: Settings > Display > Graphics options stored per user in the
-:: DirectXUserGlobalSettings string. Turns on each entry listed in TBOK_DX_TOKENS:
-::   VRROptimizeEnable       - Variable refresh rate for games, Windows 10 1903 and later.
-::                             Used only with a VRR-capable display and driver.
-::   SwapEffectUpgradeEnable - Optimizations for windowed games, Windows 11 22H2 and later.
-:: Other entries in the string, such as Auto HDR and GPU preference, are kept.
-:: Usage: set TBOK_DX_TOKENS, then call :ApplyDxUserGlobalSettings "HKU\SID or mounted profile root"
+REM Settings > Display > Graphics options stored per user in the
+REM DirectXUserGlobalSettings string. Turns on each entry listed in TBOK_DX_TOKENS:
+REM   VRROptimizeEnable       - Variable refresh rate for games, Windows 10 1903 and later.
+REM                             Used only with a VRR-capable display and driver.
+REM   SwapEffectUpgradeEnable - Optimizations for windowed games, Windows 11 22H2 and later.
+REM Other entries in the string, such as Auto HDR and GPU preference, are kept.
+REM Usage: set TBOK_DX_TOKENS, then call :ApplyDxUserGlobalSettings "HKU\SID or mounted profile root"
 setlocal EnableExtensions EnableDelayedExpansion
 set "DX_KEY=%~1\Software\Microsoft\DirectX\UserGpuPreferences"
 set "DX_CUR="
@@ -332,7 +309,7 @@ set "TBOK_DX_NEW="
 exit /b %TBOK_DX_RC%
 
 :AuditDxUserGlobalSettings
-:: Fix17: Audit check for each entry in TBOK_DX_TOKENS for the current user.
+REM Audit check for each entry in TBOK_DX_TOKENS for the current user.
 set "AW_CUR="
 for /f "tokens=1,2,*" %%A in ('%SystemRoot%\System32\reg.exe query "HKCU\Software\Microsoft\DirectX\UserGpuPreferences" /v DirectXUserGlobalSettings 2^>nul') do if /I "%%A"=="DirectXUserGlobalSettings" set "AW_CUR=%%C"
 for %%K in (%TBOK_DX_TOKENS%) do call :AuditDxToken "%%K"
@@ -353,8 +330,8 @@ set "AW_DESC="
 exit /b 0
 
 :TestPowerModeAvailable
-:: Fix17: Returns 0 when Settings > Power mode exists and applies on this PC:
-:: Windows 10 1709 or later, an Intel or AMD processor, and the Balanced plan active.
+REM Checks for and Returns 0 when Settings > Power mode exists and applies on this PC:
+REM Windows 10 1709 or later, an Intel or AMD processor, and the Balanced plan active.
 if not defined TBOK_OS_BUILD call :ResolveSettingGates
 if %TBOK_OS_BUILD% LSS 16299 exit /b 1
 if /I "%PROCESSOR_ARCHITECTURE%"=="ARM64" exit /b 2
@@ -364,9 +341,9 @@ if not "%TBOK_PM_PLAN%"=="BALANCED" exit /b 3
 exit /b 0
 
 :ClassifyActivePowerPlan
-:: Fix18: TBOK_PM_ACTIVE = active plan GUID. TBOK_PM_PLAN = BALANCED, BUILTIN
-:: (Windows High performance, Power saver or Ultimate Performance), or OTHER
-:: (manufacturer or custom plan, which TBOK does not replace).
+REM Determines currently active power plan TBOK_PM_ACTIVE = active plan GUID. TBOK_PM_PLAN = BALANCED, BUILTIN
+REM (Windows High performance, Power saver or Ultimate Performance), or OTHER
+REM (manufacturer or custom plan, which TBOK does not replace).
 set "TBOK_PM_ACTIVE="
 set "TBOK_PM_PLAN=OTHER"
 for /f "tokens=4" %%G in ('%SystemRoot%\System32\powercfg.exe /getactivescheme 2^>nul') do if not defined TBOK_PM_ACTIVE set "TBOK_PM_ACTIVE=%%G"
@@ -377,10 +354,10 @@ if /I "%TBOK_PM_ACTIVE%"=="e9a42b02-d5df-448d-aa00-03f14749eb61" set "TBOK_PM_PL
 exit /b 0
 
 :CaptureBalancedPowerSetting
-:: Fix18: saves Balanced's original AC and DC values for one setting before
-:: TBOK copies the user's value into it, so Undo Gaming can put them back.
-:: Usage: call :CaptureBalancedPowerSetting "SubgroupGUID" "SettingGUID"
-REM Fix20: Windows blocks registry writes under Power\User\PowerSchemes, so the
+REM Saves Balanced's original AC and DC values for one setting before
+REM TBOK copies the user's value into it, so Undo Gaming can put them back.
+REM Usage: call :CaptureBalancedPowerSetting "SubgroupGUID" "SettingGUID"
+REM Windows blocks registry writes under Power\User\PowerSchemes, so the
 REM original values are saved to gaming-power.original and Undo restores them with powercfg.
 set "TBOK_BP_AC="
 set "TBOK_BP_DC="
@@ -393,10 +370,10 @@ set "TBOK_BP_DC="
 exit /b 0
 
 :SwitchLaptopToBalanced
-:: Fix18: power mode only works with Balanced. Switches from a Windows built-in
-:: plan to Balanced, keeping the user's display, sleep, lock-screen and lid
-:: settings. Manufacturer and custom plans are never replaced.
-:: Returns 0 when Balanced is active afterwards, 1 on failure, 2 when skipped.
+REM Power mode only works with Balanced. Switches from a Windows built-in
+REM plan to Balanced, keeping the user's display, sleep, lock-screen and lid
+REM settings. Manufacturer and custom plans are never replaced.
+REM Returns 0 when Balanced is active afterwards, 1 on failure, 2 when skipped.
 call :ClassifyActivePowerPlan
 if "%TBOK_PM_PLAN%"=="BALANCED" exit /b 0
 if "%TBOK_PM_PLAN%"=="OTHER" (
@@ -430,9 +407,9 @@ call :LOG Balanced power plan activated with the user's display, sleep, lock-scr
 exit /b 0
 
 :ConfigureLaptopPowerMode
-:: Fix17: Settings > System > Power > Power mode, Plugged in = Best performance.
-:: Battery power mode is left unchanged. Fix20: set only while plugged in; a
-:: failure is a warning, so Gaming still succeeds and /RESTART still runs.
+REM Settings > System > Power > Power mode, Plugged in = Best performance.
+REM Battery power mode is left unchanged. set only while plugged in; a
+REM failure is a warning, so Gaming still succeeds and /RESTART still runs.
 call :TestPowerModeAvailable
 set "PM_RC=%ERRORLEVEL%"
 if "%PM_RC%"=="1" (call :LOG Power mode is not available before Windows 10 version 1709 - skipped.&set "PM_RC="&exit /b 0)
@@ -447,7 +424,7 @@ if "%PM_SW%"=="1" (set "PM_SW="&exit /b 1)
 if "%PM_SW%"=="2" (set "PM_SW="&exit /b 0)
 set "PM_SW="
 call :Status "      Setting plugged-in power mode to Best performance..."
-REM Fix20: Windows blocks registry writes under Power\User\PowerSchemes even for
+REM Windows blocks registry writes under Power\User\PowerSchemes even for
 REM administrators, so power mode is set through the Windows power API, the same
 REM way the Settings app does. The original mode is saved first for Undo Gaming.
 call :SaveGamingPowerOverlayOriginal
@@ -470,7 +447,7 @@ call :Status "      Plugged-in power mode is Best performance."
 exit /b 0
 
 :SaveGamingPowerOverlayOriginal
-:: Fix20: saves the original plugged-in power mode once, for Undo Gaming.
+REM Saves the original plugged-in power mode once, for Undo Gaming.
 set "PM_ORIG=NONE"
 for /f "tokens=1,2,*" %%A in ('%SystemRoot%\System32\reg.exe query "HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes" /v ActiveOverlayAcPowerScheme 2^>nul') do if /I "%%A"=="ActiveOverlayAcPowerScheme" set "PM_ORIG=%%C"
 call :SaveGamingPowerOriginal "OVERLAY_AC" "%PM_ORIG%"
@@ -478,7 +455,7 @@ set "PM_ORIG="
 exit /b 0
 
 :SaveGamingPowerOriginal
-:: Fix20: Usage: call :SaveGamingPowerOriginal "NAME" "VALUE". The first saved value is kept.
+REM Usage: call :SaveGamingPowerOriginal "NAME" "VALUE". The first saved value is kept.
 setlocal EnableExtensions DisableDelayedExpansion
 set "GP_FILE=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\gaming-power.original"
 if not exist "%ProgramData%\TBOK\Rollback\Baseline\OriginalState" mkdir "%ProgramData%\TBOK\Rollback\Baseline\OriginalState" >nul 2>&1
@@ -491,8 +468,8 @@ endlocal&exit /b 0
 exit /b
 
 :RestoreGamingPowerMode
-:: Fix20: restores Balanced plan values and the plugged-in power mode that
-:: laptop Gaming changed, using powercfg and the Windows power API.
+REM Restores Balanced plan values and the plugged-in power mode that
+REM laptop Gaming changed, using powercfg and the Windows power API.
 if /I not "%TBOK_UNDO_SCOPE%"=="ALL" if /I not "%TBOK_UNDO_SCOPE%"=="GAMING" exit /b 0
 if not exist "%ProgramData%\TBOK\Rollback\Baseline\OriginalState\gaming-power.original" exit /b 0
 call :Status "      Power mode and Balanced plan settings..."
@@ -538,7 +515,7 @@ if not defined BASE (
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG *****************************************************************
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Applying User Registry settings to %BASE%
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG *****************************************************************
-::***********************************************USER HKCU REGISTRY KEYS*******************************************
+:USERHKCUREGISTRYKEYS
 
 if defined TBOK_RESET_EXPLORERVIEWS (
     if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Resetting saved Explorer folder views and disabling folder type auto-discovery - /RESETEXPLORERVIEWS
@@ -551,15 +528,15 @@ if defined TBOK_RESET_EXPLORERVIEWS (
 )
 
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Preference- Default Explorer to open at "This PC" as default instead of the quick menu
-::--1 - fastest load --2 is default quick access - and 3 is downloads
+REM   1 - fastest load, 2 - default quick access, 3 - is downloads
 call :SetRegistryValueQuiet "%BASE%\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "LaunchTo" "REG_DWORD" "1" "Explorer LaunchTo for %BASE%"
 
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Disabling allowing Windows apps to run in the background systemwide
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" "GlobalUserDisabled" "REG_DWORD" "1" "GlobalUserDisabled for %BASE%"
 
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Enabling Game Mode always on which helps reduce background system resource usage
-::Game Mode gives the foreground game priority access to CPU resources.
-::AMD dual-CCD X3D processors rely on Game Mode and Game Bar game detection to prefer the 3D V-Cache CCD.
+REM   Game Mode gives the foreground game priority access to CPU resources.
+REM   AMD dual-CCD X3D processors rely on Game Mode and Game Bar game detection to prefer the 3D V-Cache CCD.
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\GameBar" "AutoGameModeEnabled" "REG_DWORD" "1" "AutoGameModeEnabled for %BASE%"
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Enabling variable refresh rate for games - Windows 10 1903 and later - and Optimizations for windowed games - Windows 11 22H2 and later - for %BASE%
 set "TBOK_DX_TOKENS="
@@ -570,11 +547,8 @@ if defined TBOK_DX_TOKENS call :ApplyDxUserGlobalSettings "%BASE%"
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Preference - enabling the taskbar End Task command
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" "TaskbarEndTask" "REG_DWORD" "1" "TaskbarEndTask for %BASE%"
 
-::AutoEndTasks=1 does not add a taskbar menu item. It makes Windows close applications
-::that block sign-out or shutdown without showing the save prompt, discarding unsaved
-::work. The taskbar End Task item is TaskbarEndTask, set earlier in this section.
-::The value is removed so profiles changed by earlier TBOK versions return to the default.
-::It is enabled only by the /ALLOWFORCECLOSE opt-in switch or Tools option 6.
+REM   The value is removed so profiles changed by earlier TBOK versions return to the default.
+REM   It is enabled only by the /ALLOWFORCECLOSE opt-in switch or Tools option 9.
 if defined TBOK_ALLOWFORCECLOSE (
     call :LOG WARNING: AutoEndTasks is enabled by explicit /ALLOWFORCECLOSE request for %BASE%.
     call :SetRegistryValueQuiet "%BASE%\Control Panel\Desktop" "AutoEndTasks" "REG_SZ" "1" "AutoEndTasks for %BASE%"
@@ -583,8 +557,14 @@ if defined TBOK_ALLOWFORCECLOSE (
     call :DeleteRegistryValueIfPresent "%BASE%\Control Panel\Desktop" "AutoEndTasks" "AutoEndTasks for %BASE%"
 )
 
-if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Preference -Enabling show full right-click context menus in Windows 11
-call :EnsureRegistryKey "%BASE%\SOFTWARE\CLASSES\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" "Classic context-menu InprocServer32 key for %BASE%"
+REM Classic right-click menu: the override key with an empty default value, the same form Tools option 5
+REM uses. Windows 11 only; Windows 10 already uses the classic menu.
+if %TBOK_OS_BUILD% GEQ 22000 (
+    if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Preference - setting the Classic right-click context menu for %BASE%
+    call :EnsureRegistryKey "%BASE%\SOFTWARE\CLASSES\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" "Classic context-menu InprocServer32 key for %BASE%"
+    call :SetRegistryDefaultStringEmpty "%BASE%\SOFTWARE\CLASSES\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" "Classic context-menu default value for %BASE%"
+    call :DeleteRegistryKeyIfPresent "%BASE%\SOFTWARE\CLASSES\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32" "Conflicting New context-menu override for %BASE%"
+)
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Disabling bing search in start menu -keep the start menu local
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Search" "BingSearchEnabled" "REG_DWORD" "0" "BingSearchEnabled for %BASE%"
 
@@ -597,44 +577,39 @@ call :SetRegistryValueQuiet "%BASE%\Control Panel\Desktop" "MenuShowDelay" "REG_
 
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Disabling some gaudy resource consuming desktop visual effects -explorer
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Setting visual effects setting to custom
-:: 3 is custom - default 0 - 1 best appearance - 2 best performance but takes windows look to 1990
+REM 3 is custom - default 0 - 1 best appearance - 2 best performance but takes windows look to 1990
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects" "VisualFXSetting" "REG_DWORD" "3" "VisualFXSetting for %BASE%"
 
-::disable taskbar animations
+REM   disable taskbar animations
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "TaskbarAnimations" "REG_DWORD" "0" "TaskbarAnimations for %BASE%"
 
-::copilot icon in taskbar
+REM   copilot icon in taskbar
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "TaskbarAI" "REG_DWORD" "0" "TaskbarAI for %BASE%"
 
-::Enable alpha blending selection
+REM   Enable alpha blending selection
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "ListviewAlphaSelect" "REG_DWORD" "1" "ListViewAlphaSelect for %BASE%"
 
-::Enable list view shadows
+REM   Enable list view shadows
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "ListviewShadow" "REG_DWORD" "1" "ListViewShadow for %BASE%"
 
-::Hide the Chat consumer Teams taskbar button - Windows 11 builds before 23H2 only
+REM   Hide the Chat consumer Teams taskbar button - Windows 11 builds before 23H2 only
 if %TBOK_OS_BUILD% GEQ 22000 if %TBOK_OS_BUILD% LSS 22631 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "TaskbarMn" "REG_DWORD" "0" "TaskbarMn for %BASE%"
 
-::Enable dragging full windows instead of just the frame
+REM   Enable dragging full windows instead of just the frame
 call :SetRegistryValueQuiet "%BASE%\Control Panel\Desktop" "DragFullWindows" "REG_SZ" "1" "DragFullWindows for %BASE%"
 
-::Set the minimum animation speed to 0 for disable
+REM   Set the minimum animation speed to 0 for disable
 call :SetRegistryValueQuiet "%BASE%\Control Panel\Desktop\WindowMetrics" "MinAnimate" "REG_SZ" "0" "MinAnimate for %BASE%"
 
-::Reducing the keyboard key-repeat delay to its shortest setting -KeyboardDelay 0 is about 250 ms-
+REM   Reducing the keyboard key-repeat delay to its shortest setting -KeyboardDelay 0 is about 250 ms-
 call :SetRegistryValueQuiet "%BASE%\Control Panel\Keyboard" "KeyboardDelay" "REG_SZ" "0" "KeyboardDelay for %BASE%"
 
-::Disable Windows Aero Peek
+REM   Disable Windows Aero Peek
 call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\DWM" "EnableAeroPeek" "REG_DWORD" "0" "DisableAeroPeek for %BASE%"
 
-::Optional Preference Taskbar StartMenu alignment left
-::call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "TaskbarAl" "REG_DWORD" "0" "TaskBarAlignment for %BASE%"
+REM   Optional Preference Taskbar StartMenu alignment left
+REM   call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "TaskbarAl" "REG_DWORD" "0" "TaskBarAlignment for %BASE%"
 
-::call :LOG Disable transparency effects - optional - left enabled for WindHawk TransparentTB and WallpaperEngine
-::call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" "EnableTransparency "REG_DWORD" "0" "EnableTransparency for %BASE%"
-
-::research this - possible webview dependency removal - found all over the place - runaway webview2.exe processes
-::call :SetRegistryValueQuiet "%BASE%\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "WebView" "REG_DWORD" "0" "Webview for %BASE%
 
 :advertising
 if not defined TBOK_PROFILE_CAPTURE_ONLY call :Status "        - Ads, suggestions and privacy preferences..."
@@ -696,7 +671,7 @@ call :SetRegistryValueQuiet "%BASE%\SOFTWARE\Microsoft\Windows\CurrentVersion\Co
 
 call :SetRegistryValueQuiet "%BASE%\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "PreInstalledAppsEverEnabled" "REG_DWORD" "0" "PreInstalledAppsEverEnabled for %BASE%"
 
-::Windows Diagnostics Feedback request frequency
+REM   Windows Diagnostics Feedback request frequency
 call :SetRegistryValueQuiet "%BASE%\SOFTWARE\Microsoft\Siuf\Rules" "NumberOfSIUFInPeriod" "REG_DWORD" "0" "NumberOfSIUFInPeriod for %BASE%"
 call :DeleteRegistryValueIfPresent "%BASE%\SOFTWARE\Microsoft\Siuf\Rules" "PeriodInNanoSeconds" "PeriodInNanoSeconds for %BASE%"
 call :SetRegistryValueQuiet "%BASE%\SOFTWARE\Policies\Microsoft\Windows\CloudContent" "DisableTailoredExperiencesWithDiagnosticData" "REG_DWORD" "1" "DisableTailoredExperiencesWithDiagnosticData for %BASE%"
@@ -750,15 +725,6 @@ if defined TBOK_OFFICE16 (
 
 if not defined TBOK_PROFILE_SUMMARY_MODE call :LOG Accessibility StickyKeys settings are left unchanged.
 
-::disabled this section because it negatively affects chips with CCD cache routing -X3d etc- and e-core parking when gaming
-::add logic to detect if processor has CCD cache before disbling - for now leave as is
-::disable game DVR
-::call :SetRegistryValueQuiet "%BASE%\System\GameConfigStore" "GameDVR_Enabled" "REG_DWORD" "0" "GameDVR_Enabled for %BASE%"
-::call :SetRegistryValueQuiet "%BASE%\System\GameConfigStore" "GameDVR_FSEBehavior" "REG_DWORD" "2" "GameDVR_FSEBehavior for %BASE%"
-::call :SetRegistryValueQuiet "%BASE%\System\GameConfigStore" "GameDVR_FSEBehaviorMode" "REG_DWORD" "2" "GameDVR_FSEBehaviorMode for %BASE%"
-::call :SetRegistryValueQuiet "%BASE%\System\GameConfigStore" "GameDVR_HonorUserFSEBehaviorMode" "REG_DWORD" "0" "GameDVR_HonorUserFSEBehaviorMode for %BASE%"
-::call :SetRegistryValueQuiet "%BASE%\System\GameConfigStore" "GameDVR_EFSEFeatureFlags" "REG_DWORD" "0" "GameDVR_EFSEFeatureFlags for %BASE%"
-
 set "BASE="
 if defined TBOK_PROFILE_SUMMARY_MODE (
     if not "%TBOK_PROFILE_FAILED%"=="0" (
@@ -767,19 +733,18 @@ if defined TBOK_PROFILE_SUMMARY_MODE (
 )
 exit /b 0
 
-:: ---------------------------------------------------------------------
-:: Perf3-Fix2: hot registry helpers are placed here, directly after the
-:: per-user policy. CMD searches forward from the caller for a CALL label,
-:: so this keeps the per-setting search short instead of scanning ~600 KB.
-:: ---------------------------------------------------------------------
-
-::helper for writing registry values to avoid writing extra lines of code per command for errors and logging
-:: Uses REG QUERY and REG ADD only for faster machine-level registry processing.
-:: Equivalent hexadecimal and decimal DWORD representations may be reapplied.
+REM   ---------------------------------------------------------------------
+REM   hot registry helpers are placed here, directly after the
+REM   per-user policy. CMD searches forward from the caller for a CALL label,
+REM   so this keeps the per-setting search short instead of scanning ~600 KB.
+REM   ---------------------------------------------------------------------
+REM  helper for writing registry values to avoid writing extra lines of code per command for errors and logging
+REM   Uses REG QUERY and REG ADD only for faster machine-level registry processing.
+REM   Equivalent hexadecimal and decimal DWORD representations may be reapplied.
 
 :SetRegistryValueWarningOnly
-:: Best-effort machine-policy write. Failure is warning-only and never changes
-:: the operation result. Original state remains captured before a successful write.
+REM   Best-effort machine-policy write. Failure is warning-only and never changes
+REM   the operation result. Original state remains captured before a successful write.
 setlocal EnableExtensions DisableDelayedExpansion
 set "WR_Path=%~1"
 set "WR_Name=%~2"
@@ -801,11 +766,10 @@ if not "%WR_RC%"=="0" (endlocal&call :LOG WARNING: Optional %~5 is access-contro
 endlocal&call :LOG Optional %~5 was configured successfully.&exit /b 0
 
 :SetRegistryDefaultStringEmpty
-:: Ensures a registry key exists and sets its unnamed (Default) value
-:: to an empty REG_SZ string.
-::
-:: Usage:
-:: call :SetRegistryDefaultStringEmpty "RegistryPath" "Description"
+REM   Ensures a registry key exists and sets its unnamed (Default) value
+REM   to an empty REG_SZ string.
+REM   Usage:
+REM   call :SetRegistryDefaultStringEmpty "RegistryPath" "Description"
 
 setlocal DisableDelayedExpansion
 
@@ -931,11 +895,11 @@ endlocal
 exit /b 0
 
 :VerifyResolvedPrefetchPolicy
-:: Verify persistent PrefetchParameters values and record MMAgent state as supporting evidence.
-:: Return codes:
-::   0 = Verified, intentionally unchanged, or effective-state verification is pending restart
-::   1 = Persistent value is present but mismatches the resolved target
-::   2 = Persistent value or effective observation is unavailable; caller must continue
+REM   Verify persistent PrefetchParameters values and record MMAgent state as supporting evidence.
+REM   Return codes:
+REM     0 = Verified, intentionally unchanged, or effective-state verification is pending restart
+REM     1 = Persistent value is present but mismatches the resolved target
+REM     2 = Persistent value or effective observation is unavailable; caller must continue
 setlocal EnableExtensions EnableDelayedExpansion
 set "PrefetchVerifyRC=0"
 set "PrefetchPath=HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters"
@@ -1017,7 +981,7 @@ if errorlevel 1 (
 exit /b 0
 
 :PendingCaptureJournalHasData
-:: Returns 0 when a non-empty pending capture journal exists; otherwise 1.
+REM   Returns 0 when a non-empty pending capture journal exists; otherwise 1.
 setlocal EnableExtensions DisableDelayedExpansion
 set "PJ_ROOT=%TBOK_STATE_ROOT%"
 if not defined PJ_ROOT set "PJ_ROOT=%ProgramData%\TBOK\Rollback\Baseline\OriginalState"
@@ -1050,8 +1014,8 @@ endlocal & (
     exit /b 0
 )
 
-:: Queue a scheduled task for disabling.
-:: Usage: call :DisableTask "\Task\Folder\" "TaskName"
+REM   Queue a scheduled task for disabling.
+REM   Usage: call :DisableTask "\Task\Folder\" "TaskName"
 
 :DisableTask
 setlocal DisableDelayedExpansion
@@ -1192,7 +1156,7 @@ endlocal
 exit /b 0
 
 :AuditControlSetTarget
-:: Compares both resolved Current and Default physical control sets.
+REM   Compares both resolved Current and Default physical control sets.
 if not defined TBOK_CS_CURRENT (
     call :InitializeControlSetTargets
     if errorlevel 1 (
@@ -1247,8 +1211,8 @@ call :AuditRecordChange "%~6" "%ART_CURRENT%" "%ART_TARGET%" "%~7" "Registry"
 exit /b 0
 
 :AuditRecordReview
-:: Usage:
-:: call :AuditRecordReview "Description" "Details"
+REM   Usage:
+REM   call :AuditRecordReview "Description" "Details"
 set /a "TBOK_AUDIT_REVIEW+=1"
 set "TBOK_AUDIT_REVIEW_!TBOK_AUDIT_REVIEW!=%~1 | %~2"
 call :LOG [REVIEW] %~1
@@ -1256,15 +1220,15 @@ call :LOG          %~2
 exit /b 0
 
 :AuditRecordPass
-:: Usage:
-:: call :AuditRecordPass "Description"
+REM   Usage:
+REM   call :AuditRecordPass "Description"
 set /a "TBOK_AUDIT_PASS+=1"
 call :LOG [PASS] %~1
 exit /b 0
 
 :AuditRecordChange
-:: Usage:
-:: call :AuditRecordChange "Description" "Current" "Target" "OPTIMIZE|GAMING"
+REM   Usage:
+REM   call :AuditRecordChange "Description" "Current" "Target" "OPTIMIZE|GAMING"
 set /a "TBOK_AUDIT_CHANGE+=1"
 set "AuditChangeAction=%~4"
 set "AuditChangeCategory=%~5"
@@ -1290,8 +1254,8 @@ set "AuditChangeCategory="
 exit /b 0
 
 :AuditRecordUnknown
-:: Usage:
-:: call :AuditRecordUnknown "Description" "Details"
+REM   Usage:
+REM   call :AuditRecordUnknown "Description" "Details"
 set /a "TBOK_AUDIT_UNKNOWN+=1"
 set "TBOK_AUDIT_UNKNOWN_!TBOK_AUDIT_UNKNOWN!=%~1 | %~2"
 call :LOG [UNKNOWN] %~1
@@ -1299,7 +1263,7 @@ call :LOG           %~2
 exit /b 0
 
 :EnsureRegistryKey
-:: Creates or verifies a registry key.
+REM   Creates or verifies a registry key.
 setlocal DisableDelayedExpansion
 set "RegistryPath=%~1"
 set "RegistryView=/reg:64"
@@ -1343,12 +1307,12 @@ if defined TBOK_PROFILE_SUMMARY_MODE (
 exit /b 0
 
 :SetRegistryValueQuiet
-:: Perf3-Fix2: compatibility alias that falls through to :SetRegistryValue,
-:: so each call costs one label search instead of two.
+REM   Compatibility alias that falls through to :SetRegistryValue,
+REM   so each call costs one label search instead of two.
 :SetRegistryValue
-:: Queries and configures one named registry value.
-:: Outside profile-summary mode: Logs MATCH, CREATE, CHANGE, or ERROR.
-:: During profile-summary mode: Increments Applied, Skipped, or Failed counters.
+REM   Queries and configures one named registry value.
+REM   Outside profile-summary mode: Logs MATCH, CREATE, CHANGE, or ERROR.
+REM   During profile-summary mode: Increments Applied, Skipped, or Failed counters.
 setlocal EnableExtensions EnableDelayedExpansion
 
 set "RegPath=%~1"
@@ -1428,7 +1392,7 @@ goto :SetRegistryValue_Changed
 
 
 :SetRegistryValue_CaptureOnly
-:: Capture-only pre-pass: the original state is journaled; no write occurs.
+REM   Capture-only pre-pass: the original state is journaled; no write occurs.
 endlocal
 exit /b 0
 
@@ -1515,14 +1479,14 @@ if not defined TBOK_DWORD_B (
     endlocal
     exit /b 1
 )
-:: Fast string match first.
+REM   Fast string match first.
 if /I "!TBOK_DWORD_A!"=="!TBOK_DWORD_B!" (
     endlocal
     exit /b 0
 )
-:: REG QUERY normally returns DWORD values in hexadecimal.
-:: Handle the full unsigned DWORD value explicitly because SET /A
-:: performs signed 32-bit arithmetic.
+REM   REG QUERY normally returns DWORD values in hexadecimal.
+REM   Handle the full unsigned DWORD value explicitly because SET /A
+REM   performs signed 32-bit arithmetic.
 if /I "!TBOK_DWORD_A!"=="0xffffffff" (
     if /I "!TBOK_DWORD_B!"=="0xffffffff" (
         endlocal
@@ -1539,9 +1503,9 @@ if /I "!TBOK_DWORD_B!"=="0xffffffff" (
         exit /b 0
     )
 )
-:: All TBOK DWORD policy values other than 0xffffffff are within
-:: the normal signed 32-bit range, so SET /A can compare decimal
-:: and hexadecimal representations without launching PowerShell.
+REM   All TBOK DWORD policy values other than 0xffffffff are within
+REM   the normal signed 32-bit range, so SET /A can compare decimal
+REM   and hexadecimal representations without launching PowerShell.
 set /a "TBOK_DWORD_A_NUM=!TBOK_DWORD_A!" >nul 2>&1
 if errorlevel 1 (
     endlocal
@@ -1560,19 +1524,18 @@ endlocal
 exit /b 1
 
 :CaptureRegistryState
-:: Usage: call :CaptureRegistryState "Path" "ValueName" "Kind" "Registry32|Registry64|Native"; Kind=VALUE, DEFAULT, or KEY
-:: Perf3: VALUE and KEY originals are read natively with reg.exe immediately
-:: before the caller's write and appended to a pending capture journal. The
-:: journal is converted to manifest records in one PowerShell session by
-:: :CommitPendingRegistryCaptures (first capture wins). No PowerShell launch
-:: occurs per setting. DEFAULT-kind values use the retained direct capture.
+REM   Usage: call :CaptureRegistryState "Path" "ValueName" "Kind" "Registry32|Registry64|Native"; Kind=VALUE, DEFAULT, or KEY
+REM   VALUE and KEY originals are read natively with reg.exe immediately
+REM   before the caller's write and appended to a pending capture journal. The
+REM   journal is converted to manifest records in one PowerShell session by
+REM   :CommitPendingRegistryCaptures (first capture wins). No PowerShell launch
+REM   occurs per setting. DEFAULT-kind values use the retained direct capture.
 if /I not "%~3"=="DEFAULT" goto :CaptureRegistryState_Native
 call :CaptureRegistryStateDirect "%~1" "%~2" "%~3" "%~4"
 exit /b
 
 :CaptureRegistryState_Native
 setlocal EnableExtensions DisableDelayedExpansion
-set "CP_START=%TIME%"
 set "CP_PATH=%~1"
 set "CP_NAME=%~2"
 set "CP_KIND=%~3"
@@ -1618,8 +1581,8 @@ if "!CP_RC!"=="X" (
 endlocal&endlocal&exit /b 0
 
 :CaptureRegistryStateDirect
-:: Perf3: original direct PowerShell capture, retained for DEFAULT-kind values.
-:: Usage: call :CaptureRegistryStateDirect "Path" "ValueName" "Kind" "Registry32|Registry64|Native"; Kind=VALUE, DEFAULT, or KEY
+REM   Original direct PowerShell capture, retained for DEFAULT-kind values.
+REM   Usage: call :CaptureRegistryStateDirect "Path" "ValueName" "Kind" "Registry32|Registry64|Native"; Kind=VALUE, DEFAULT, or KEY
 setlocal EnableExtensions DisableDelayedExpansion
 call :InitializeSelectiveStateManifest
 if errorlevel 1 (endlocal&exit /b 1)
@@ -1645,8 +1608,8 @@ call :UpdateManifestIntegrity
 exit /b %ERRORLEVEL%
 
 :StartPendingCaptureJournal
-:: Creates the pending capture journal with the console code page so that the
-:: commit step decodes reg.exe output with the same encoding it was written in.
+REM   Creates the pending capture journal with the console code page so that the
+REM   commit step decodes reg.exe output with the same encoding it was written in.
 setlocal EnableExtensions DisableDelayedExpansion
 set "SJ_CP="
 for /f "tokens=2 delims=:" %%C in ('"%SystemRoot%\System32\chcp.com"') do set "SJ_CP=%%C"
@@ -1655,10 +1618,10 @@ if defined SJ_CP set "SJ_CP=%SJ_CP: =%"
 endlocal&exit /b 0
 
 :ClassifyMissingRegistryKey
-:: Usage: call :ClassifyMissingRegistryKey "KeyPath" "/reg:64|/reg:32|"
-:: Walks up to the nearest readable ancestor and checks whether the next path
-:: segment is listed as a subkey there.
-:: Return codes: 0 = key is absent; 2 = key exists but is unreadable, or the state is indeterminate.
+REM   Usage: call :ClassifyMissingRegistryKey "KeyPath" "/reg:64|/reg:32|"
+REM   Walks up to the nearest readable ancestor and checks whether the next path
+REM   segment is listed as a subkey there.
+REM   Return codes: 0 = key is absent; 2 = key exists but is unreadable, or the state is indeterminate.
 setlocal EnableExtensions DisableDelayedExpansion
 set "MK_CHILD=%~1"
 set "MK_SW=%~2"
@@ -1680,8 +1643,6 @@ goto :ClassifyMissingRegistryKey_Up
 "%SystemRoot%\System32\reg.exe" query "%MK_PARENT%" %MK_SW% 2>nul | "%SystemRoot%\System32\findstr.exe" /B /I /L /C:"HKEY_" | "%SystemRoot%\System32\findstr.exe" /E /I /L /C:"\%MK_LEAF%" >nul
 if errorlevel 1 (endlocal&exit /b 0)
 endlocal&exit /b 2
-
-::********************************END of USER REGISTRY SETTINGS TO APPLY********************************
 
 :ShowAnalysisProgress
 if defined TBOK_ANALYSIS_PROGRESS_SUPPRESS exit /b 0
@@ -1729,9 +1690,9 @@ endlocal
 exit /b 0
 
 :Log
-:: Write detailed information to the logfile.
-:: Normal informational entries remain logfile-only.
-:: Warnings, errors, and critical failures may also appear in the console.
+REM   Write detailed information to the logfile.
+REM   Normal informational entries remain logfile-only.
+REM   Warnings, errors, and critical failures may also appear in the console.
 
 setlocal DisableDelayedExpansion
 
@@ -1804,15 +1765,9 @@ endlocal
 endlocal
 exit /b 0
 
-:BEGIN-SCRIPT-HELPERS
-:: Helper families are grouped by how often they are called, so CMD finds the
-:: most frequent CALL targets with a short search.
-:: Private branch labels remain physically attached to their owning helper.
-:: Main execution skips this library through GOTO :TBOK-MAIN.
-
 :ApplyPreservedGamingPowerPreferences
-:: Usage:
-:: call :ApplyPreservedGamingPowerPreferences "TargetSchemeGUID"
+REM   Usage:
+REM   call :ApplyPreservedGamingPowerPreferences "TargetSchemeGUID"
 set "TBOK_POWER_TARGET_GUID=%~1"
 if not defined TBOK_POWER_TARGET_NAME set "TBOK_POWER_TARGET_NAME=Ultimate Performance"
 set "TBOK_POWER_PRESERVE_FAILED=0"
@@ -1834,8 +1789,8 @@ set "TBOK_POWER_TARGET_NAME="
 exit /b 0
 
 :ApplyPreservedPowerSetting
-:: Usage:
-:: call :ApplyPreservedPowerSetting "Scheme" "Subgroup" "Setting" "AC" "DC" "Description"
+REM   Usage:
+REM   call :ApplyPreservedPowerSetting "Scheme" "Subgroup" "Setting" "AC" "DC" "Description"
 setlocal EnableExtensions EnableDelayedExpansion
 set "PowerScheme=%~1"
 set "PowerSubgroup=%~2"
@@ -1880,9 +1835,9 @@ setlocal DisableDelayedExpansion
 set "CapturePlanRC=%ERRORLEVEL%"
 endlocal&exit /b %CapturePlanRC%
 
-::This section is used to queue service mode changes in order to run them in a single powershell session for all
-::This performs the function much faster while not losing any logging or console output
-:: Apply queued service startup changes in one PowerShell session.
+REM  This section is used to queue service mode changes in order to run them in a single powershell session for all
+REM  This performs the function much faster while not losing any logging or console output
+REM   Apply queued service startup changes in one PowerShell session.
 
 :ApplyServiceStartupPlan
 setlocal DisableDelayedExpansion
@@ -2038,13 +1993,12 @@ if not "%ServicePlanRC%"=="0" (
 )
 endlocal
 call :LOG All queued service startup changes completed successfully.
-call :InvalidateSessionInventory
 exit /b 0
 
 :IsPostKB5132061ContextMenuBuild
-:: Return 0 for Windows 11 servicing baselines that include/supersede KB5132061:
-:: 24H2 build 26100.9974+, 25H2 build 26200.9974+, 26H2 build 26300.9974+.
-:: Return 1 for older/other builds or when build data cannot be read.
+REM   Return 0 for Windows 11 servicing baselines that include/supersede KB5132061:
+REM   24H2 build 26100.9974+, 25H2 build 26200.9974+, 26H2 build 26300.9974+.
+REM   Return 1 for older/other builds or when build data cannot be read.
 setlocal EnableExtensions EnableDelayedExpansion
 set "ContextMenuBuild="
 set "ContextMenuUBR="
@@ -2058,12 +2012,12 @@ if !ContextMenuBuildNumber! EQU 26100 if !ContextMenuUBR! GEQ 9974 set "ContextM
 if !ContextMenuBuildNumber! EQU 26200 if !ContextMenuUBR! GEQ 9974 set "ContextMenuEligible=1"
 if !ContextMenuBuildNumber! EQU 26300 if !ContextMenuUBR! GEQ 9974 set "ContextMenuEligible=1"
 if !ContextMenuBuildNumber! GTR 26300 set "ContextMenuEligible=1"
-if "!ContextMenuEligible!"=="1" (endlocal & set "TBOK_CONTEXT_MENU_ELIGIBLE=1" & exit /b 0)
-endlocal & set "TBOK_CONTEXT_MENU_ELIGIBLE=0" & exit /b 1
+if "!ContextMenuEligible!"=="1" (endlocal & exit /b 0)
+endlocal & exit /b 1
 
 :RestartExplorerAfterContextMenuChange
-:: Restart Explorer once after current loaded-user processing so the classic
-:: context-menu COM overrides take effect. Skip remote/noninteractive sessions.
+REM   Restart Explorer once after current loaded-user processing so the classic
+REM   context-menu COM overrides take effect. Skip remote/noninteractive sessions.
 if defined TBOK_REMOTE_EXECUTION (
     call :LOG NOTICE: Explorer restart skipped during remote execution; the context-menu change will apply at next sign-in or Explorer restart.
     exit /b 0
@@ -2100,12 +2054,12 @@ set "RC=%ERRORLEVEL%"
 endlocal
 if not "%RC%"=="0" exit /b %RC%
 if defined TBOK_DEFER_MANIFEST_INTEGRITY exit /b 0
-REM Fix12: Gaming saves the baseline once in its finalize step.
+REM Gaming saves the baseline once in its finalize step.
 if /I "%TBOK_CAPTURE_OP%"=="GAMING" exit /b 0
 call :UpdateManifestIntegrity
 exit /b %ERRORLEVEL%
 
-:: Apply queued scheduled-task changes in one PowerShell session.
+REM   Apply queued scheduled-task changes in one PowerShell session.
 
 :ApplyTaskPlan
 setlocal DisableDelayedExpansion
@@ -2179,26 +2133,24 @@ endlocal & exit /b %TaskPlanRC%
 
 
 :AssessAndRepairNetworkPerformance
-:: Measured network remediation.
-::
-:: This helper:
-::   1. Audits TCP receive-window autotuning.
-::   2. Audits RSS across connected physical adapters.
-::   3. Restores TCP autotuning to Normal only when it is Disabled,
-::      HighlyRestricted, or Restricted.
-::   4. Enables RSS only on connected physical adapters for which
-::      Get-NetAdapterRss returns an RSS configuration.
-::   5. Does not modify NIC advanced offload properties.
-::   6. Sets NetworkThrottlingIndex to 0xffffffff. While a multimedia app is
-::      playing, MMCSS otherwise caps non-multimedia network packet processing
-::      at about 10 per millisecond. Removing the cap raises transfer throughput
-::      on fast connections; it does not lower latency or ping.
-::   7. Sets IRPStackSize to 30. Affects this PC only when it shares files or
-::      printers over SMB.
-::
-:: Return codes:
-:: 0 = Audit completed and all required corrections succeeded.
-:: 1 = One or more required corrections failed.
+REM   Measured network remediation.
+REM   This helper:
+REM     1. Audits TCP receive-window autotuning.
+REM     2. Audits RSS across connected physical adapters.
+REM     3. Restores TCP autotuning to Normal only when it is Disabled,
+REM        HighlyRestricted, or Restricted.
+REM     4. Enables RSS only on connected physical adapters for which
+REM        Get-NetAdapterRss returns an RSS configuration.
+REM     5. Does not modify NIC advanced offload properties.
+REM     6. Sets NetworkThrottlingIndex to 0xffffffff. While a multimedia app is
+REM        playing, MMCSS otherwise caps non-multimedia network packet processing
+REM        at about 10 per millisecond. Removing the cap raises transfer throughput
+REM        on fast connections; it does not lower latency or ping.
+REM     7. Sets IRPStackSize to 30. Affects this PC only when it shares files or
+REM        printers over SMB.
+REM   Return codes:
+REM   0 = Audit completed and all required corrections succeeded.
+REM   1 = One or more required corrections failed.
 
 setlocal DisableDelayedExpansion
 
@@ -2276,7 +2228,7 @@ if exist "%TBOK_NETWORK_REPORT%" (
     del /q "%TBOK_NETWORK_REPORT%" >nul 2>&1
 )
 
-REM Perf3-Fix5: measured network registry targets. Each value is read first;
+REM Measured network registry targets. Each value is read first;
 REM matching values are logged as MATCH and left untouched, and original values
 REM are captured for Undo before any write.
 call :LOG Removing the MMCSS network packet cap during media playback - NetworkThrottlingIndex target 0xffffffff - raises throughput, not ping
@@ -2320,8 +2272,8 @@ for /f "usebackq tokens=1-7 delims=|" %%A in ("%TBOK_REG_AUDIT_RESULTS%") do (
 exit /b 0
 
 :BuildAppxInventoriesParallel
-:: Build installed and provisioned AppX inventories concurrently in one PowerShell process.
-:: A two-runspace pool avoids serial package-provider startup while keeping AppX mutation serialized.
+REM   Build installed and provisioned AppX inventories concurrently in one PowerShell process.
+REM   A two-runspace pool avoids serial package-provider startup while keeping AppX mutation serialized.
 setlocal EnableExtensions DisableDelayedExpansion
 set "AppxInventoryFile=%TEMP%\TBOK-AppxInventory-%COMPUTERNAME%.txt"
 set "AppxUserInventoryFile=%TEMP%\TBOK-AppxUserInventory-%COMPUTERNAME%.txt"
@@ -2364,22 +2316,10 @@ endlocal & (
     set "TBOK_PROVISIONED_APPX_INVENTORY=%FinalProvisioned%"
     exit /b %ParallelRC%
 )
-:BuildAppxInventory
-call :BuildAppxInventoriesParallel
-if defined TBOK_APPX_INVENTORY exit /b 0
-if defined TBOK_APPX_USER_INVENTORY exit /b 0
-exit /b 1
-:BuildProvisionedAppxInventory
-if defined TBOK_PROVISIONED_APPX_INVENTORY exit /b 0
-call :BuildAppxInventoriesParallel
-if defined TBOK_PROVISIONED_APPX_INVENTORY exit /b 0
-exit /b 1
 :BuildRemoteController
-:: Validate that the embedded PowerShell remote controller exists in this batch
-:: file. The controller is executed directly from memory by :RunRemoteController;
-:: no external temporary .ps1 or intermediate payload file is created.
-set "TBOK_REMOTE_CONTROLLER_READY=0"
-set "TBOK_REMOTE_FIND_RC=1"
+REM   Validate that the embedded PowerShell remote controller exists in this batch
+REM   file. The controller is executed directly from memory by :RunRemoteController;
+REM   no external temporary .ps1 or intermediate payload file is created.
 
 if not exist "%TBOK_SCRIPT_PATH%" (
     echo ERROR: The running script file could not be found.
@@ -2391,19 +2331,7 @@ for %%# in ("%TBOK_SCRIPT_PATH%") do if %%~z# LSS 1 (
     echo Script path: %TBOK_SCRIPT_PATH%
     exit /b 1
 )
-set "TBOK_REMOTE_CONTROLLER_READY=1"
 exit /b 0
-
-:InvalidateSessionInventory
-if defined TBOK_SESSION_INVENTORY if exist "%TBOK_SESSION_INVENTORY%" del /q "%TBOK_SESSION_INVENTORY%" >nul 2>&1
-exit /b 0
-
-:BuildCleanupProfileInventory
-setlocal EnableExtensions DisableDelayedExpansion
-set "OUT=%TEMP%\TBOK-CleanupProfiles-%COMPUTERNAME%-%RANDOM%-%RANDOM%.txt"
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$ProgressPreference='SilentlyContinue';Get-ChildItem -LiteralPath ($env:SystemDrive+'\Users') -Directory -Force -ErrorAction SilentlyContinue|Where-Object{$_.Name-notin@('Public','Default','Default User','All Users')}|ForEach-Object{$_.FullName}" >"%OUT%" 2>>"%LOGFILE%"
-if errorlevel 1 (if exist "%OUT%" del /q "%OUT%" >nul 2>&1&endlocal&exit /b 1)
-endlocal&set "TBOK_CLEANUP_PROFILE_INVENTORY=%OUT%"&exit /b 0
 
 :DiscoverPagefileState
 setlocal DisableDelayedExpansion
@@ -2425,17 +2353,15 @@ endlocal & (
 )
 
 :CaptureGamingPowerPreferences
-:: Capture user-facing power preferences from the currently active scheme
-:: before Gaming activates Ultimate Performance on desktops or switches a
-:: laptop to the Balanced plan.
-::
-:: Preserved:
-::   Display idle timeout
-::   Console-lock display timeout
-::   Sleep idle timeout
-::   Lid-close action
-::
-:: Both AC and DC values are retained when available.
+REM   Capture user-facing power preferences from the currently active scheme
+REM   before Gaming activates Ultimate Performance on desktops or switches a
+REM   laptop to the Balanced plan.
+REM   Preserved:
+REM     Display idle timeout
+REM     Console-lock display timeout
+REM     Sleep idle timeout
+REM     Lid-close action
+REM   Both AC and DC values are retained when available.
 set "TBOK_POWER_SOURCE_GUID="
 set "TBOK_POWER_VIDEOIDLE_AC="
 set "TBOK_POWER_VIDEOIDLE_DC="
@@ -2576,8 +2502,8 @@ endlocal
 exit /b 0
 
 :CapturePowerSettingValues
-:: Usage:
-:: call :CapturePowerSettingValues "SchemeGUID" "SubgroupAlias" "SettingAlias" "VariablePrefix"
+REM   Usage:
+REM   call :CapturePowerSettingValues "SchemeGUID" "SubgroupAlias" "SettingAlias" "VariablePrefix"
 setlocal EnableExtensions EnableDelayedExpansion
 set "PowerScheme=%~1"
 set "PowerSubgroup=%~2"
@@ -2686,9 +2612,9 @@ call :LOG BranchCache cleanup processing completed.
 exit /b 0
 
 :CleanupDeliveryOptimizationCache
-:: Return codes:
-:: 0 = Cache cleanup succeeded, or no supported cmdlet was available.
-:: 1 = Supported cmdlet was present but cleanup failed.
+REM   Return codes:
+REM   0 = Cache cleanup succeeded, or no supported cmdlet was available.
+REM   1 = Supported cmdlet was present but cleanup failed.
 
 setlocal DisableDelayedExpansion
 
@@ -2762,23 +2688,21 @@ set "TBOK_PROVISIONED_APPX_INVENTORY="
 
 exit /b 0
 
-:: ConfigureCoreParkingForGaming removed in r12b: no active call path; laptop-safe policy preserves Core Parking.
-
 :ConfigureHAGSIfSupported
-:: HwSchMode=2 requests HAGS; Windows and the display driver decide activation.
-:: SetRegistryValue captures the existing value/type/absence for /UNDO before writing.
+REM   HwSchMode=2 requests HAGS; Windows and the display driver decide activation.
+REM   SetRegistryValue captures the existing value/type/absence for /UNDO before writing.
 call :LOG Ensuring HAGS registry request is enabled - HwSchMode=2.
 call :SetRegistryValue "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" "HwSchMode" "REG_DWORD" "2" "HAGS registry request"
 if errorlevel 1 (call :LOG ERROR: Could not ensure the HAGS registry request is enabled.&exit /b 1)
 call :LOG HAGS registry key is set to enabled. Hardware activation is not claimed.
 exit /b 0
 
-:: Configure SysMain and the MMAgent features supported by current Windows builds.
-:: SysMain must be Automatic and Running before MMAgent is configured.
-:: Memory Compression, Page Combining, OperationAPI and Application PreLaunch are
-:: controlled through MMAgent. Application launch Prefetch is controlled through
-:: EnablePrefetcher under PrefetchParameters. The legacy EnableSuperfetch value is
-:: read for information only and is not changed.
+REM   Configure SysMain and the MMAgent features supported by current Windows builds.
+REM   SysMain must be Automatic and Running before MMAgent is configured.
+REM   Memory Compression, Page Combining, OperationAPI and Application PreLaunch are
+REM   controlled through MMAgent. Application launch Prefetch is controlled through
+REM   EnablePrefetcher under PrefetchParameters. The legacy EnableSuperfetch value is
+REM   read for information only and is not changed.
 :ConfigureMemoryFeatures
 call :LOG Configuring SysMain and MMAgent for the resolved memory and storage profile...
 call :LOG Memory profile: !TBOK_MMAGENT_POLICY!
@@ -2788,7 +2712,9 @@ call :LOG PageCombining target: Enabled
 call :LOG OperationAPI target: Enable when supported; otherwise preserve and report unsupported
 
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
-    "$failure = $false;" ^
+    "$failure = $false;$changed=$false;$preOp=$null;" ^
+    "try{$pre=Get-MMAgent -ErrorAction Stop;if(-not $pre.MemoryCompression -or -not $pre.PageCombining){$changed=$true};if($pre.PSObject.Properties['OperationAPI']){$preOp=[bool]$pre.OperationAPI}}catch{$changed=$true};" ^
+    "$preSvc=Get-Service -Name SysMain -ErrorAction SilentlyContinue;if($preSvc -and ([string]$preSvc.StartType -ne 'Automatic' -or [string]$preSvc.Status -ne 'Running')){$changed=$true};" ^
     "try {" ^
     "    Set-Service -Name SysMain -StartupType Automatic -ErrorAction Stop;" ^
     "    $sysMain = Get-Service -Name SysMain -ErrorAction Stop;" ^
@@ -2860,7 +2786,8 @@ call :LOG OperationAPI target: Enable when supported; otherwise preserve and rep
     "    Write-Output ('ERROR: Final SysMain or MMAgent state could not be verified: ' + $_.Exception.Message);" ^
     "    $failure = $true;" ^
     "};" ^
-    "Write-Output 'NOTICE: A restart is required to validate the persistent SysMain and MMAgent state.';" ^
+    "if($null -ne $operationProperty -and [bool]$operationProperty.Value -and $preOp -eq $false){$changed=$true};" ^
+    "if($changed){Write-Output 'NOTICE: A restart is required to validate the persistent SysMain and MMAgent state.'}else{Write-Output 'MATCH: SysMain and MMAgent settings already matched; no restart is needed for them.'};" ^
     "if ($failure) { exit 1 } else { exit 0 }" ^
     >>"%LOGFILE%" 2>&1
 
@@ -2903,11 +2830,11 @@ call :LOG Processor Performance Boost Mode configured: %~3.
 exit /b 0
 
 :DetectWindowsInsiderState
-:: Detect active Windows Insider enrollment or an explicit preview-build policy.
-:: Return codes:
-::   0 = Windows Insider or preview-build servicing is active; protected changes must be skipped.
-::   1 = No active Insider enrollment indicators were found.
-::   2 = Detection failed or returned an indeterminate result; protected changes must be skipped fail-safe.
+REM   Detect active Windows Insider enrollment or an explicit preview-build policy.
+REM   Return codes:
+REM     0 = Windows Insider or preview-build servicing is active; protected changes must be skipped.
+REM     1 = No active Insider enrollment indicators were found.
+REM     2 = Detection failed or returned an indeterminate result; protected changes must be skipped fail-safe.
 if defined TBOK_INSIDER_STATE_CHECKED (
     if /I "!TBOK_WINDOWS_INSIDER_STATE!"=="Active" (set "TBOK_WINDOWS_INSIDER=TRUE"&exit /b 0)
     if /I "!TBOK_WINDOWS_INSIDER_STATE!"=="NotActive" (set "TBOK_WINDOWS_INSIDER=FALSE"&exit /b 1)
@@ -2960,10 +2887,10 @@ call :LOG WARNING: Insider-sensitive optimization changes will be skipped fail-s
 exit /b 2
 
 :DetectEnterpriseSKU
-:: Fix19: edition and management state for the diagnostic-data policy.
-:: TBOK_DOMAIN_JOINED=1 for Active Directory domain members, including hybrid
-:: joined PCs, and Microsoft Entra ID joined PCs. Those PCs are left to the
-:: organization. All other PCs, on any edition, receive the telemetry policy.
+REM   Edition and management state for the diagnostic-data policy.
+REM   TBOK_DOMAIN_JOINED=1 for Active Directory domain members, including hybrid
+REM   joined PCs, and Microsoft Entra ID joined PCs. Those PCs are left to the
+REM   organization. All other PCs, on any edition, receive the telemetry policy.
 set "TBOK_SKU_ENTERPRISE=0"
 set "TBOK_SKU="
 set "TBOK_DOMAIN_JOINED=0"
@@ -2976,8 +2903,8 @@ for %%S in (4 27 29 84 121 122 125 161 162 164) do if "!TBOK_SKU!"=="%%S" set "T
 exit /b 0
 
 :DetectRemoteRequest
-:: Detect /REMOTE or /REMOTELIST while preserving literal exclamation marks.
-:: /REMOTE and /REMOTELIST are mutually exclusive.
+REM   Detect /REMOTE or /REMOTELIST while preserving literal exclamation marks.
+REM   /REMOTE and /REMOTELIST are mutually exclusive.
 setlocal EnableExtensions DisableDelayedExpansion
 set "DRR_REMOTE_HOST="
 set "DRR_REMOTE_LIST_FILE="
@@ -3037,8 +2964,8 @@ echo ERROR: A remote destination was specified more than once.
 endlocal & exit /b 2
 
 :GetSystemProfile
-:: Build memory, chassis, and drive-media data in one PowerShell session.
-:: Memory discovery is required. Chassis and drive detection degrade safely to Unknown.
+REM   Build memory, chassis, and drive-media data in one PowerShell session.
+REM   Memory discovery is required. Chassis and drive detection degrade safely to Unknown.
 if defined TBOK_SYSTEM_PROFILE_READY exit /b 0
 set "TBOK_SYSTEM_PROFILE_READY="
 set "TBOK_MEMORY_KB="
@@ -3054,7 +2981,7 @@ set "TBOK_IS_VIRTUAL=0"
 set "SystemProfileFile=%TEMP%\TBOK-SystemProfile-%COMPUTERNAME%-%RANDOM%-%RANDOM%.txt"
 call :ShowAnalysisProgress 5 "Initializing consolidated hardware profile"
 call :ShowAnalysisProgress 8 "Starting hardware query"
-REM Fix10: the hardware query runs in the background and reports each phase to a
+REM Hardware query runs in the background and reports each phase to a
 REM small progress file, so the console shows real progress instead of pausing.
 set "TBOK_HW_STEP=%TEMP%\TBOK-HwStep-%RANDOM%%RANDOM%.txt"
 set "TBOK_HW_RC=!TBOK_HW_STEP!.rc"
@@ -3190,11 +3117,10 @@ set "SystemProfileFile="
 call :LOG ERROR: The consolidated hardware profile could not be completed.
 exit /b 1
 
-::::::::::::::::::::::::::::: SECTION START Begin Helpers for Control Sets mapping::::::::::::::::::::::::::::
-:::::::This is used to match working -current, and -default sets for changed values persist
-::Last Known Good is meant to represent a control set associated with a previously successful boot
-:: LastKnownGood is intentionally preserved as a recovery control set.
-::Microsoft's Azure recovery procedure is a good example. It deliberately changes Current, Default, Failed, and LastKnownGood mappings to recover an unbootable Windows
+REM  This is used to match working -current, and -default sets for changed values persist
+REM  Last Known Good is meant to represent a control set associated with a previously successful boot
+REM   LastKnownGood is intentionally preserved as a recovery control set.
+REM  Microsoft's Azure recovery procedure is a good example. It deliberately changes Current, Default, Failed, and LastKnownGood mappings to recover an unbootable Windows
 :InitializeControlSetTargets
 set "TBOK_CS_CURRENT="
 set "TBOK_CS_DEFAULT="
@@ -3298,14 +3224,13 @@ if not "%OptimizeVolumeRC%"=="0" (endlocal&call :LOG WARNING: Windows media-awar
 endlocal&call :LOG Windows media-aware system-volume optimization completed successfully.&exit /b 0
 
 :PrepareApplicationForCleanup
-:: Usage:
-:: call :PrepareApplicationForCleanup "process.exe" "Application Name"
-::
-:: Return codes:
-:: 0 = Cleanup can proceed.
-::     Application was not running, or this is a noninteractive session.
-:: 2 = Interactive session; running application was terminated successfully.
-:: 3 = Interactive session; application could not be terminated.
+REM   Usage:
+REM   call :PrepareApplicationForCleanup "process.exe" "Application Name"
+REM   Return codes:
+REM   0 = Cleanup can proceed.
+REM       Application was not running, or this is a noninteractive session.
+REM   2 = Interactive session; running application was terminated successfully.
+REM   3 = Interactive session; application could not be terminated.
 setlocal DisableDelayedExpansion
 
 set "CleanupProcess=%~1"
@@ -3349,17 +3274,15 @@ if /I "!TBOK_RESTORE_CONTEXT!"=="GAMING" (
         call :Status "      Reusing the TBOK restore point created earlier today."
         call :LOG NOTICE: A TBOK restore point from today already exists, so Gaming reuses it instead of creating another.
         set "TBOK_RP_REUSED=1"
-        set "TBOK_RESTORE_POINT_FAILED=0"
         exit /b 0
     )
 )
 call :LOG Before anything is modified - attempting restore point !TBOK_RESTORE_DESCRIPTION!.
-REM Fix13: Group Policy DisableSR=1 makes every restore-point attempt fail, so skip it.
+REM Group Policy DisableSR=1 makes every restore-point attempt fail, so skip it.
 "%SystemRoot%\System32\reg.exe" query "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore" /v DisableSR 2>nul | "%SystemRoot%\System32\findstr.exe" /I /R /C:"DisableSR  *REG_DWORD  *0x1$" >nul
 if not errorlevel 1 (
     call :Status "      System Restore is turned off by Group Policy on this PC. The Undo package is the rollback method."
     call :LOG NOTICE: Group Policy DisableSR=1 turns off System Restore. The restore point was skipped; the validated Undo package remains the rollback method.
-    set "TBOK_RESTORE_POINT_FAILED=1"
     exit /b 1
 )
 call :LOG Ensuring System Restore is enabled on %SystemDrive%...
@@ -3478,7 +3401,7 @@ set "RestorePointRC=!ERRORLEVEL!"
 goto :PrepareRollbackProtectionCheckpointDone
 
 :PrepareRollbackProtectionLaunch
-REM Fix9: the restore point is created in the background while the read-only
+REM The restore point is created in the background while the read-only
 REM original-state capture runs. :PrepareRollbackProtectionFinish waits for it
 REM before any setting is changed.
 set "TBOK_RP_OUT=%TEMP%\TBOK-RestorePoint-%RANDOM%%RANDOM%.log"
@@ -3531,25 +3454,22 @@ if not "!RestoreFrequencyRC!"=="0" (
     call :LOG WARNING: Restore-point creation frequency cleanup did not complete successfully.
 )
 if "!RestorePointRC!"=="0" (
-    set "TBOK_RESTORE_POINT_FAILED=0"
     call :Status "      Restore point created."
     exit /b 0
 )
-set "TBOK_RESTORE_POINT_FAILED=1"
 call :LOG WARNING: Could not create a restore point.
 call :LOG INFOGREEN: The generated TBOK Undo Script will provide precise rollback for supported changes.
 call :LOG NOTICE: New - broad registry exports are no longer created by this revision.
 exit /b 1
-:: Unreachable legacy broad registry-export fallback removed in r12c.
 
 :FindTodaysTbokRestorePoint
-:: Returns 0 when a TBOK restore point was created today; otherwise 1.
+REM   Returns 0 when a TBOK restore point was created today; otherwise 1.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "try{$d=(Get-Date).Date;$r=@(Get-ComputerRestorePoint -ErrorAction Stop|Where-Object{([string]$_.Description) -like '*TBOK*' -and $_.ConvertToDateTime($_.CreationTime) -ge $d}|Sort-Object SequenceNumber -Descending);if($r.Count){Write-Output ('Existing TBOK restore point '+$r[0].SequenceNumber+': '+$r[0].Description);exit 0};exit 1}catch{exit 1}" >>"%LOGFILE%" 2>&1
 exit /b %ERRORLEVEL%
 
 :ComputeBaselineStamp
-:: Fix11: the stamp is the TBOK version plus the sizes of the append-only baseline
-:: files. Any new capture, Tools change or history entry changes it.
+REM   Stamp is the TBOK version plus the sizes of the append-only baseline
+REM   files. Any new capture, Tools change or history entry changes it.
 setlocal EnableExtensions EnableDelayedExpansion
 set "BS=%VERSION%"
 for %%F in ("%ProgramData%\TBOK\Rollback\Baseline\OriginalState\manifest.jsonl" "%ProgramData%\TBOK\Rollback\Baseline\OriginalState\captured.index" "%ProgramData%\TBOK\Rollback\Baseline\OriginalState\extended-state.clixml" "%ProgramData%\TBOK\Undo\Original\operations.history") do if exist "%%~fF" (set "BS=!BS!_%%~zF") else (set "BS=!BS!_none")
@@ -3557,30 +3477,59 @@ endlocal & set "TBOK_BSTAMP=%BS%"
 exit /b 0
 
 :BaselineIsCurrent
-:: Returns 0 when nothing was captured since the Undo package was last built.
+REM   Returns 0 when nothing was captured since the Undo package was last built.
+REM   When it returns 1, the reason is written to the log only - diagnostic, no behavior change.
 call :PendingCaptureJournalHasData
-if not errorlevel 1 exit /b 1
+if not errorlevel 1 (call :LogBaselineReason "pending captures are waiting to be saved"&exit /b 1)
 setlocal EnableExtensions DisableDelayedExpansion
 set "BU=%ProgramData%\TBOK\Undo\Original"
 set "BB=%ProgramData%\TBOK\Rollback\Baseline\OriginalState"
-if not exist "%BU%\TBOK-Undo-Original.cmd" (endlocal&exit /b 1)
-if not exist "%BU%\TBOK-Undo-Original.sha256" (endlocal&exit /b 1)
-if not exist "%BU%\TBOK-Undo-Original.meta" (endlocal&exit /b 1)
-if not exist "%BB%\baseline.stamp" (endlocal&exit /b 1)
+if not exist "%BU%\TBOK-Undo-Original.cmd" (endlocal&call :LogBaselineReason "TBOK-Undo-Original.cmd is missing"&exit /b 1)
+if not exist "%BU%\TBOK-Undo-Original.sha256" (endlocal&call :LogBaselineReason "TBOK-Undo-Original.sha256 is missing"&exit /b 1)
+if not exist "%BU%\TBOK-Undo-Original.meta" (endlocal&call :LogBaselineReason "TBOK-Undo-Original.meta is missing"&exit /b 1)
+if not exist "%BB%\baseline.stamp" (endlocal&call :LogBaselineReason "baseline.stamp is missing - first build with this feature"&exit /b 1)
 "%SystemRoot%\System32\findstr.exe" /B /C:"UndoScopes=" "%BU%\TBOK-Undo-Original.meta" >nul 2>&1
-if errorlevel 1 (endlocal&exit /b 1)
+if errorlevel 1 (endlocal&call :LogBaselineReason "the package meta has no UndoScopes line - built by an earlier version"&exit /b 1)
 set "BS_SAVED="
 set /p "BS_SAVED="<"%BB%\baseline.stamp"
 endlocal & set "TBOK_BSTAMP_SAVED=%BS_SAVED%"
 call :ComputeBaselineStamp
-if not "%TBOK_BSTAMP_SAVED%"=="%TBOK_BSTAMP%" (set "TBOK_BSTAMP_SAVED="&exit /b 1)
+if not "%TBOK_BSTAMP_SAVED%"=="%TBOK_BSTAMP%" (call :LogBaselineStampChange&set "TBOK_BSTAMP_SAVED="&exit /b 1)
 set "TBOK_BSTAMP_SAVED="
 exit /b 0
 
+:LogBaselineReason
+REM   Diagnostic only. Usage: call :LogBaselineReason "reason"
+call :LOG UNDO BASELINE CHANGED: %~1. The Undo package will be rebuilt.
+exit /b 0
+
+:LogBaselineStampChange
+REM   Diagnostic only. Logs the saved and current stamps, names each baseline file
+REM   whose size changed, and lists the records appended to manifest.jsonl since
+REM   the last build. Stamp format: VERSION_manifest_captured_extended_history.
+setlocal EnableExtensions EnableDelayedExpansion
+call :LOG UNDO BASELINE CHANGED: saved stamp !TBOK_BSTAMP_SAVED!, current stamp !TBOK_BSTAMP!. The Undo package will be rebuilt.
+for %%V in (S1 S2 S3 S4 S5 C1 C2 C3 C4 C5) do set "%%V="
+for /f "tokens=1-5 delims=_" %%A in ("!TBOK_BSTAMP_SAVED!") do (set "S1=%%A"&set "S2=%%B"&set "S3=%%C"&set "S4=%%D"&set "S5=%%E")
+for /f "tokens=1-5 delims=_" %%A in ("!TBOK_BSTAMP!") do (set "C1=%%A"&set "C2=%%B"&set "C3=%%C"&set "C4=%%D"&set "C5=%%E")
+if not "!S1!"=="!C1!" call :LOG UNDO BASELINE CHANGED: TBOK version changed from !S1! to !C1!.
+if not "!S3!"=="!C3!" call :LOG UNDO BASELINE CHANGED: captured.index size changed from !S3! to !C3! bytes.
+if not "!S4!"=="!C4!" call :LOG UNDO BASELINE CHANGED: extended-state.clixml size changed from !S4! to !C4! bytes.
+if not "!S5!"=="!C5!" call :LOG UNDO BASELINE CHANGED: operations.history size changed from !S5! to !C5! bytes.
+if not "!S2!"=="!C2!" (
+    call :LOG UNDO BASELINE CHANGED: manifest.jsonl size changed from !S2! to !C2! bytes. New records follow.
+    set "BC_FILE=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\manifest.jsonl"
+    set "BC_OFFSET=!S2!"
+    if /I "!S2!"=="none" set "BC_OFFSET=0"
+    "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';try{$b=[IO.File]::ReadAllBytes($env:BC_FILE);$o=[int64]$env:BC_OFFSET;if($o -lt 0 -or $o -ge $b.Length){Write-Output 'UNDO BASELINE NEW RECORDS TOTAL: 0';exit 0};$t=[Text.Encoding]::UTF8.GetString($b,[int]$o,$b.Length-[int]$o);$n=0;foreach($l in $t.Split([char]10)){$l=$l.Trim();if(-not $l){continue};$n++;if($n -gt 25){continue};try{$r=$l|ConvertFrom-Json;$p='';if($r.Path){$p=[string]$r.Path}elseif($r.MountedRoot){$p=[string]$r.MountedRoot};Write-Output ('UNDO BASELINE NEW RECORD: Kind='+[string]$r.Kind+'; Operation='+[string]$r.Operation+'; '+$p+' '+[string]$r.Name)}catch{Write-Output 'UNDO BASELINE NEW RECORD: line could not be parsed'}};Write-Output ('UNDO BASELINE NEW RECORDS TOTAL: '+$n)}catch{Write-Output ('UNDO BASELINE: new records could not be listed: '+$_.Exception.Message)}" >>"%LOGFILE%" 2>&1
+)
+endlocal
+exit /b 0
+
 :FinalizeUndoBaseline
-:: Fix20: saves pending captures, records the operation, and rebuilds the Undo
-:: package only when the saved baseline actually changed.
-:: Usage: call :FinalizeUndoBaseline "OPTIMIZE|GAMING" "operation failed flag"
+REM   Saves pending captures, records the operation, and rebuilds the Undo
+REM   package only when the saved baseline actually changed.
+REM   Usage: call :FinalizeUndoBaseline "OPTIMIZE|GAMING" "operation failed flag"
 set "FB_RC=0"
 set "FB_SAVED="
 call :PendingCaptureJournalHasData
@@ -3632,7 +3581,7 @@ call :ComputeBaselineStamp
 exit /b 0
 
 :LogRestorePointDiagnostics
-REM Fix11: records why Windows refused to create a restore point.
+REM Records why Windows refused to create a restore point.
 call :LOG Restore point diagnostics follow: service start modes and System Restore settings.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "foreach($n in @('VSS','swprv','COMSysApp','EventSystem','RpcSs','Winmgmt','SDRSVC','Schedule','CryptSvc','TrustedInstaller')){$v=Get-CimInstance Win32_Service -Filter ('Name='''+$n+'''') -ErrorAction SilentlyContinue;if($v){Write-Output ('RP-DIAG service '+$n+': StartMode='+$v.StartMode+' State='+$v.State)}else{Write-Output ('RP-DIAG service '+$n+': not installed')}};foreach($k in @('HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore','HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore')){if(Test-Path $k){$p=Get-ItemProperty $k;foreach($q in @('DisableSR','DisableConfig','RPSessionInterval','SystemRestorePointCreationFrequency')){if($null -ne $p.$q){Write-Output ('RP-DIAG '+$k+' '+$q+'='+$p.$q)}}}else{Write-Output ('RP-DIAG '+$k+': not present')}};try{$c=Get-CimInstance -Namespace root/default -ClassName SystemRestoreConfig -ErrorAction Stop;Write-Output ('RP-DIAG SystemRestoreConfig RPSessionInterval='+$c.RPSessionInterval)}catch{Write-Output ('RP-DIAG SystemRestoreConfig query failed: '+$_.Exception.Message)};try{$t=(& (Join-Path $env:SystemRoot 'System32\vssadmin.exe') list providers 2>&1|Out-String);Write-Output ('RP-DIAG VSS providers: '+(($t -replace '\s+',' ').Trim()))}catch{}" >>"%LOGFILE%" 2>&1
 call :LOG NOTICE: Review the RP-DIAG lines above. A service with StartMode=Disabled or DisableSR=1 blocks restore points.
@@ -3647,10 +3596,6 @@ if not exist "%DefaultPath%" (call :LOG WARNING: Default profile NTUSER.DAT was 
 if not errorlevel 1 "%SystemRoot%\System32\reg.exe" unload "%DefaultRoot%" >nul 2>&1
 "%SystemRoot%\System32\reg.exe" load "%DefaultRoot%" "%DefaultPath%" >nul 2>&1
 if errorlevel 1 (call :LOG ERROR: Failed to load the Default profile.&endlocal&exit /b 1)
-set "TBOK_CAPTURE_MOUNT_ROOT=%DefaultRoot%"
-set "TBOK_CAPTURE_PROFILE_PATH=%SystemDrive%\Users\Default"
-set "TBOK_CAPTURE_HIVE_FILE=%DefaultPath%"
-set "TBOK_CAPTURE_HIVE_TYPE=NTUSER"
 call :RecordOfflineHiveIdentity "%DefaultRoot%" "DEFAULT" "%SystemDrive%\Users\Default" "%DefaultPath%" "NTUSER"
 if errorlevel 1 (call :LOG ERROR: Default-profile identity capture failed; no settings were changed.&"%SystemRoot%\System32\reg.exe" unload "%DefaultRoot%" >nul 2>&1&endlocal&exit /b 1)
 call :ResetProfileCounters
@@ -3662,11 +3607,11 @@ call :LOG PROFILE SUMMARY: Default profile
 call :LOG Applied=%TBOK_PROFILE_APPLIED% Already Matched=%TBOK_PROFILE_SKIPPED% Failed=%TBOK_PROFILE_FAILED%
 "%SystemRoot%\System32\reg.exe" unload "%DefaultRoot%" >nul 2>&1
 set "DefaultUnloadRC=%ERRORLEVEL%"
-set "TBOK_CAPTURE_MOUNT_ROOT="&set "TBOK_CAPTURE_PROFILE_PATH="&set "TBOK_CAPTURE_HIVE_FILE="&set "TBOK_CAPTURE_HIVE_TYPE="
 if not "%DefaultUnloadRC%"=="0" (call :LOG ERROR: Failed to unload the Default profile hive.&endlocal&exit /b 1)
 if not "%DefaultSettingsRC%"=="0" (endlocal&exit /b 1)
-call :LOG Default profile updated through a profile-specific selective transaction.
-endlocal&exit /b 0
+if "%TBOK_PROFILE_APPLIED%"=="0" call :LOG Default profile: no changes needed - all settings already matched.
+if not "%TBOK_PROFILE_APPLIED%"=="0" call :LOG Default profile updated: %TBOK_PROFILE_APPLIED% settings applied.
+endlocal&set "TBOK_DEFAULT_APPLIED=%TBOK_PROFILE_APPLIED%"&exit /b 0
 
 :ProcessInstalledAppxPattern
 setlocal DisableDelayedExpansion
@@ -3715,10 +3660,6 @@ call :Status "      Processing profile: %PROFILE_NAME%..."
 if not errorlevel 1 "%SystemRoot%\System32\reg.exe" unload "%PROFILE_ROOT%" >nul 2>&1
 "%SystemRoot%\System32\reg.exe" load "%PROFILE_ROOT%" "%PROFILE_PATH%\NTUSER.DAT" >nul 2>&1
 if errorlevel 1 (call :LOG ERROR: Failed to load %PROFILE_PATH%\NTUSER.DAT.&endlocal&exit /b 1)
-set "TBOK_CAPTURE_MOUNT_ROOT=%PROFILE_ROOT%"
-set "TBOK_CAPTURE_PROFILE_PATH=%PROFILE_PATH%"
-set "TBOK_CAPTURE_HIVE_FILE=%PROFILE_PATH%\NTUSER.DAT"
-set "TBOK_CAPTURE_HIVE_TYPE=NTUSER"
 call :RecordOfflineHiveIdentity "%PROFILE_ROOT%" "" "%PROFILE_PATH%" "%PROFILE_PATH%\NTUSER.DAT" "NTUSER"
 if errorlevel 1 (call :LOG ERROR: Offline hive identity capture failed; no profile settings were changed.&"%SystemRoot%\System32\reg.exe" unload "%PROFILE_ROOT%" >nul 2>&1&endlocal&exit /b 1)
 call :ResetProfileCounters
@@ -3736,10 +3677,10 @@ call :LOG PROFILE SUMMARY: %PROFILE_PATH%
 call :LOG Applied=%TBOK_PROFILE_APPLIED% Already Matched=%TBOK_PROFILE_SKIPPED% Failed=%TBOK_PROFILE_FAILED%
 "%SystemRoot%\System32\reg.exe" unload "%PROFILE_ROOT%" >nul 2>&1
 set "ProfileUnloadRC=%ERRORLEVEL%"
-set "TBOK_CAPTURE_MOUNT_ROOT="&set "TBOK_CAPTURE_PROFILE_PATH="&set "TBOK_CAPTURE_HIVE_FILE="&set "TBOK_CAPTURE_HIVE_TYPE="
 if not "%ProfileUnloadRC%"=="0" (call :LOG ERROR: Failed to unload %PROFILE_ROOT%.&endlocal&exit /b 1)
 if not "%ProfileSettingsRC%"=="0" (endlocal&exit /b 1)
-call :LOG Successfully processed %PROFILE_PATH% with a profile-specific selective transaction.
+if "%TBOK_PROFILE_APPLIED%"=="0" call :LOG Offline profile %PROFILE_PATH%: no changes needed - all settings already matched.
+if not "%TBOK_PROFILE_APPLIED%"=="0" call :LOG Offline profile %PROFILE_PATH%: %TBOK_PROFILE_APPLIED% settings applied.
 endlocal & (
   set "TBOK_LAST_PROFILE_APPLIED=%TBOK_PROFILE_APPLIED%"
   set "TBOK_LAST_PROFILE_SKIPPED=%TBOK_PROFILE_SKIPPED%"
@@ -3796,27 +3737,23 @@ call :ShowAnalysisProgress 87 "Initializing optimization policy targets"
 exit /b 0
 
 :RemoveAppxPattern
-:: Helper for installed Appx package removal.
-:: Removes installed Appx packages matching a package name pattern.
-::
-:: Inventory modes:
-::   TBOK_APPX_INVENTORY
-::       All-user inventory created by Get-AppxPackage -AllUsers.
-::       Format: Name|PackageFullName
-::
-::   TBOK_APPX_USER_INVENTORY
-::       Per-profile inventory created once when -AllUsers enumeration
-::       is unavailable.
-::       Format: SID|Name|PackageFullName
-::
-:: Usage:
-::   call :RemoveAppxPattern "PackagePattern" "Friendly description"
-::
-:: Return codes:
-::   0 = All-user enumeration/removal completed successfully
-::   1 = One or more package queries or removals failed
-::   2 = Per-profile cached inventory/removal completed successfully
-::   3 = Invalid argument
+REM   Helper for installed Appx package removal.
+REM   Removes installed Appx packages matching a package name pattern.
+REM   Inventory modes:
+REM     TBOK_APPX_INVENTORY
+REM         All-user inventory created by Get-AppxPackage -AllUsers.
+REM         Format: Name|PackageFullName
+REM     TBOK_APPX_USER_INVENTORY
+REM         Per-profile inventory created once when -AllUsers enumeration
+REM         is unavailable.
+REM         Format: SID|Name|PackageFullName
+REM   Usage:
+REM     call :RemoveAppxPattern "PackagePattern" "Friendly description"
+REM   Return codes:
+REM     0 = All-user enumeration/removal completed successfully
+REM     1 = One or more package queries or removals failed
+REM     2 = Per-profile cached inventory/removal completed successfully
+REM     3 = Invalid argument
 
 setlocal DisableDelayedExpansion
 
@@ -3952,19 +3889,17 @@ set "AppxRC=%ERRORLEVEL%"
 endlocal & exit /b %AppxRC%
 
 :RemoveProvisionedAppxPattern
-:: Helper for provisioned AppX package removal.
-::
-:: Uses the cached online provisioned-package inventory when available.
-:: Falls back to one direct query for the requested pattern if inventory
-:: generation was unavailable.
-::
-:: Inventory format:
-::   DisplayName|PackageName
-::
-:: Return codes:
-::   0 = Processing completed successfully
-::   1 = One or more queries or removals failed
-::   2 = Invalid argument
+REM   Helper for provisioned AppX package removal.
+REM  
+REM   Uses the cached online provisioned-package inventory when available.
+REM   Falls back to one direct query for the requested pattern if inventory
+REM   generation was unavailable.
+REM   Inventory format:
+REM     DisplayName|PackageName
+REM   Return codes:
+REM     0 = Processing completed successfully
+REM     1 = One or more queries or removals failed
+REM     2 = Invalid argument
 
 setlocal DisableDelayedExpansion
 
@@ -4075,10 +4010,9 @@ endlocal
 exit /b 0
 
 :UpdateManifestIntegrity
-:: Perf3: pending native captures are committed before integrity hashing.
-:: Perf3-Fix1: a failed commit (RC 1) stops here so integrity metadata is never
-:: refreshed over an incomplete manifest. RC 3 (partially rejected) still hashes
-:: the valid committed records and returns 3.
+REM   Pending native captures are committed before integrity hashing.
+REM   Failed commit stops here so integrity metadata is never refreshed over an incomplete manifest.
+REM   the valid committed records and returns 3.
 call :CommitPendingRegistryCaptures
 set "TBOK_INTEGRITY_COMMIT_RC=%ERRORLEVEL%"
 if "%TBOK_INTEGRITY_COMMIT_RC%"=="1" (set "TBOK_INTEGRITY_COMMIT_RC="&call :LOG ERROR: Integrity metadata was not refreshed because pending original-state captures could not be committed.&exit /b 1)
@@ -4092,7 +4026,7 @@ if "%IntegrityRC%"=="0" if not "%TBOK_INTEGRITY_COMMIT_RC%"=="0" set "IntegrityR
 endlocal&set "TBOK_INTEGRITY_COMMIT_RC="&exit /b %IntegrityRC%
 
 :ValidateManifestIntegrity
-:: Perf3: commit captures left by an interrupted run before validation.
+REM   Commit captures left by an interrupted run before validation.
 call :CommitPendingCapturesAndIntegrity
 if errorlevel 1 call :LOG WARNING: Pending original-state captures were committed with errors before validation. Review the logfile.
 setlocal DisableDelayedExpansion
@@ -4132,7 +4066,7 @@ set "VerifyRC=%ERRORLEVEL%"
 endlocal&exit /b %VerifyRC%
 
 :CaptureExtendedOriginalState
-:: Capture non-registry state once before the first consequential TBOK run.
+REM   Capture non-registry state once before the first consequential TBOK run.
 setlocal EnableExtensions EnableDelayedExpansion
 call :InitializeSelectiveStateManifest
 if errorlevel 1 (endlocal&exit /b 1)
@@ -4176,7 +4110,7 @@ call :LOG INFOGREEN: Extended original-state baseline captured. AppX inventory l
 exit /b 0
 
 :RestoreExtendedOriginalState
-:: Fix8: each area runs and reports separately so the console shows progress.
+REM   Each area runs and reports separately so the console shows progress.
 setlocal EnableExtensions DisableDelayedExpansion
 set "TBOK_EXTENDED_STATE=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\extended-state.clixml"
 if not exist "%TBOK_EXTENDED_STATE%" (endlocal&exit /b 2)
@@ -4197,7 +4131,7 @@ if "%TBOK_EXT_FAILED%"=="1" (endlocal&exit /b 1)
 endlocal&exit /b 0
 
 :RestoreExtendedPart
-:: Usage: call :RestoreExtendedPart "Part" "Console label" "OPTIMIZE|GAMING|BOTH"
+REM   Usage: call :RestoreExtendedPart "Part" "Console label" "OPTIMIZE|GAMING|BOTH"
 if /I not "%TBOK_UNDO_SCOPE%"=="ALL" if /I not "%~3"=="BOTH" if /I not "%~3"=="%TBOK_UNDO_SCOPE%" exit /b 0
 call :Status "      %~2..."
 set "TBOK_EXT_PART=%~1"
@@ -4219,14 +4153,13 @@ set "TBOK_EXT_PART="
 exit /b 0
 
 :CommitPendingRegistryCaptures
-:: Converts the pending capture journal to manifest records in one PowerShell
-:: session. Return codes: 0 = committed or nothing pending; 1 = manifest/index
-:: I/O failure (journal retained); 3 = one or more blocks could not be parsed
-:: (valid records committed, journal preserved as pending-capture.rejected-*).
+REM   Converts the pending capture journal to manifest records in one PowerShell
+REM   session. Return codes: 0 = committed or nothing pending; 1 = manifest/index
+REM   I/O failure (journal retained); 3 = one or more blocks could not be parsed
+REM   (valid records committed, journal preserved as pending-capture.rejected-*).
 call :PendingCaptureJournalHasData
 if errorlevel 1 exit /b 0
 setlocal EnableExtensions DisableDelayedExpansion
-set "CM_START=%TIME%"
 call :InitializeSelectiveStateManifest
 if errorlevel 1 (endlocal&exit /b 1)
 set "TBOK_COMMIT_ROOT=%TBOK_STATE_ROOT%"
@@ -4238,16 +4171,16 @@ if not "%CommitRC%"=="0" (endlocal&call :LOG ERROR: Pending registry captures co
 endlocal&exit /b 0
 
 :CommitPendingCapturesAndIntegrity
-:: Commits pending captures and refreshes integrity metadata only when a
-:: pending journal exists. Returns the :UpdateManifestIntegrity result.
+REM   Commits pending captures and refreshes integrity metadata only when a
+REM   pending journal exists. Returns the :UpdateManifestIntegrity result.
 call :PendingCaptureJournalHasData
 if errorlevel 1 exit /b 0
 call :UpdateManifestIntegrity
 exit /b
 
 :CommitToolsCaptures
-:: Tools actions capture originals through the shared registry helpers.
-:: Commit them after each action; refresh integrity when a baseline exists.
+REM   Tools actions capture originals through the shared registry helpers.
+REM   Commit them after each action; refresh integrity when a baseline exists.
 call :PendingCaptureJournalHasData
 if errorlevel 1 exit /b 0
 if exist "%ProgramData%\TBOK\Rollback\Baseline\OriginalState\extended-state.clixml" (
@@ -4261,14 +4194,8 @@ if errorlevel 1 (
 )
 exit /b 0
 
-:RecordRegistryAppliedState
-:: Perf3: applied-state recording is intentionally disabled. Undo restores the
-:: locked original baseline unconditionally, so no applied-change inventory is
-:: required. Existing AppliedRegistry records from earlier runs remain readable.
-exit /b 0
-
 :RecordOfflineHiveIdentity
-:: Usage: call :RecordOfflineHiveIdentity "MountedRoot" "SID" "ProfilePath" "HiveFile" "HiveType"
+REM   Usage: call :RecordOfflineHiveIdentity "MountedRoot" "SID" "ProfilePath" "HiveFile" "HiveType"
 setlocal DisableDelayedExpansion
 call :InitializeSelectiveStateManifest
 if errorlevel 1 (endlocal&exit /b 1)
@@ -4278,7 +4205,9 @@ set "TBOK_HIVE_PROFILE=%~3"
 set "TBOK_HIVE_FILE=%~4"
 set "TBOK_HIVE_TYPE=%~5"
 set "TBOK_HIVE_MANIFEST=%TBOK_STATE_MANIFEST%"
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$r=[ordered]@{Kind='OfflineHive';MountedRoot=$env:TBOK_HIVE_MOUNT;SID=$env:TBOK_HIVE_SID;ProfilePath=$env:TBOK_HIVE_PROFILE;HiveFile=$env:TBOK_HIVE_FILE;HiveType=$env:TBOK_HIVE_TYPE;Captured=(Get-Date).ToString('o')};$r|ConvertTo-Json -Compress|Add-Content $env:TBOK_HIVE_MANIFEST -Encoding UTF8" >>"%LOGFILE%" 2>&1
+REM   The identity of a mounted hive never changes between runs, so it is recorded once.
+REM   Re-adding it on every run grew manifest.jsonl and forced an Undo rebuild each Optimize.
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$m=$env:TBOK_HIVE_MANIFEST;if(Test-Path -LiteralPath $m){foreach($l in [IO.File]::ReadLines($m)){if($l.IndexOf('OfflineHive',[StringComparison]::Ordinal) -lt 0){continue};try{$x=$l|ConvertFrom-Json}catch{continue};if($x.Kind -eq 'OfflineHive' -and ([string]$x.MountedRoot).Equals([string]$env:TBOK_HIVE_MOUNT,[StringComparison]::OrdinalIgnoreCase) -and ([string]$x.HiveFile).Equals([string]$env:TBOK_HIVE_FILE,[StringComparison]::OrdinalIgnoreCase)){Write-Output ('Offline hive identity already recorded: '+$env:TBOK_HIVE_MOUNT);exit 0}}};$r=[ordered]@{Kind='OfflineHive';MountedRoot=$env:TBOK_HIVE_MOUNT;SID=$env:TBOK_HIVE_SID;ProfilePath=$env:TBOK_HIVE_PROFILE;HiveFile=$env:TBOK_HIVE_FILE;HiveType=$env:TBOK_HIVE_TYPE;Captured=(Get-Date).ToString('o')};$r|ConvertTo-Json -Compress|Add-Content $env:TBOK_HIVE_MANIFEST -Encoding UTF8" >>"%LOGFILE%" 2>&1
 set "HiveRC=%ERRORLEVEL%"
 endlocal&exit /b %HiveRC%
 
@@ -4297,15 +4226,12 @@ call :LOG Starting selective restoration of original TBOK-managed state.
 set "SelectiveRestoreRC=%ERRORLEVEL%"
 endlocal&exit /b %SelectiveRestoreRC%
 
-
-
-:: MUTATION CAPTURE COVERAGE (r12b)
-:: CENTRAL_CAPTURE: SetRegistryValue*, EnsureRegistryKey, DeleteRegistry*, service and task plans.
-:: EXTENDED_BASELINE: BCD, power schemes/settings, pagefile, hibernation, MMAgent, TCP/RSS, AppX inventory.
-:: TRANSIENT_RESTORED_SAME_RUN: SystemRestorePointCreationFrequency and restore-support service preparation.
-:: EXCLUDED_IRREVERSIBLE: Cleanup file deletion, WinGet upgrades, DISM servicing.
-:: REINSTALLED_ONLINE: AppX packages removed by Debloat, through WinGet during Undo; internet access required.
-:: DISABLED_UNUSED: Core Parking gaming helper removed; no active mutation path remains.
+REM   CENTRAL_CAPTURE: SetRegistryValue*, EnsureRegistryKey, DeleteRegistry*, service and task plans.
+REM   EXTENDED_BASELINE: BCD, power schemes/settings, pagefile, hibernation, MMAgent, TCP/RSS, AppX inventory.
+REM   TRANSIENT_RESTORED_SAME_RUN: SystemRestorePointCreationFrequency and restore-support service preparation.
+REM   EXCLUDED_IRREVERSIBLE: Cleanup file deletion, WinGet upgrades, DISM servicing.
+REM   REINSTALLED_ONLINE: AppX packages removed by Debloat, through WinGet during Undo; internet access required.
+REM   DISABLED_UNUSED: Core Parking gaming helper removed; no active mutation path remains.
 
 :RecordUndoOperation
 setlocal EnableExtensions DisableDelayedExpansion
@@ -4360,9 +4286,9 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "UndoAclRoot=%~1"
 if not defined UndoAclRoot (endlocal&exit /b 87)
 if not exist "%UndoAclRoot%" (endlocal&exit /b 3)
-:: Restrict the generated Undo package to Local System and the built-in local
-:: Administrators group. Authorized local, domain, Entra ID, MDM, and device
-:: administrators receive access through membership in S-1-5-32-544.
+REM   Restrict the generated Undo package to Local System and the built-in local
+REM   Administrators group. Authorized local, domain, Entra ID, MDM, and device
+REM   administrators receive access through membership in S-1-5-32-544.
 "%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /inheritance:r >nul 2>&1
 if errorlevel 1 (endlocal&exit /b 1)
 "%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /grant:r "*S-1-5-18:(OI)(CI)F" >nul 2>&1
@@ -4379,9 +4305,9 @@ set "UndoAclRC=%ERRORLEVEL%"
 endlocal&exit /b %UndoAclRC%
 
 :RunGeneratedUndoPackage
-REM Fix9: TBOK_UNDO_SCOPE selects OPTIMIZE, GAMING or ALL. /UNDO and older callers get ALL.
+REM TBOK_UNDO_SCOPE selects OPTIMIZE, GAMING or ALL. /UNDO and older callers get ALL.
 if not defined TBOK_UNDO_SCOPE set "TBOK_UNDO_SCOPE=ALL"
-REM Fix11: rebuild the package first if settings were captured after it was built,
+REM Rebuild the package first if settings were captured after it was built,
 REM for example by the Tools menu, or if it was built by an earlier version.
 if exist "%ProgramData%\TBOK\Undo\Original\TBOK-Undo-Original.cmd" call :BaselineIsCurrent
 if exist "%ProgramData%\TBOK\Undo\Original\TBOK-Undo-Original.cmd" if errorlevel 1 (
@@ -4459,11 +4385,11 @@ call :Status "      Undo finished with problems. Search the log for VERIFY FAILE
 exit /b 1
 
 :RestoreRemovedAppxPackages
-:: Reinstalls AppX packages that Optimize removed and recorded in removed-appx.list.
-:: Windows deletes removed package files, so DISM cannot add them back without the
-:: original package file. WinGet downloads current versions from the Microsoft Store
-:: or the WinGet catalog instead. Packages are installed for the account running Undo.
-:: Results are warnings, not Undo failures, because they need internet and Store access.
+REM   Reinstalls AppX packages that Optimize removed and recorded in removed-appx.list.
+REM   Windows deletes removed package files, so DISM cannot add them back without the
+REM   original package file. WinGet downloads current versions from the Microsoft Store
+REM   or the WinGet catalog instead. Packages are installed for the account running Undo.
+REM   Results are warnings, not Undo failures, because they need internet and Store access.
 setlocal EnableExtensions DisableDelayedExpansion
 set "RA_LIST=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\removed-appx.list"
 if not exist "%RA_LIST%" (endlocal&call :Status "      No removed AppX packages were recorded. Nothing to reinstall."&exit /b 0)
@@ -4499,7 +4425,7 @@ call :LOG WARNING: One or more removed AppX packages were not reinstalled. Reins
 exit /b 0
 
 :RestoreRemovedAppxOne
-:: Usage: call :RestoreRemovedAppxOne "msstore|winget|none" "PackageId" "Display name" "PackageFamilyName"
+REM   Usage: call :RestoreRemovedAppxOne "msstore|winget|none" "PackageId" "Display name" "PackageFamilyName"
 setlocal EnableExtensions DisableDelayedExpansion
 if /I "%~1"=="none" (endlocal&call :LOG WARNING: No reinstall source is known for %~3.&exit /b 0)
 if not defined RA_WINGET (
@@ -4520,7 +4446,7 @@ exit /b 0
 exit /b
 
 :RecordOriginalTBOKRestorePoint
-:: Preserve the first successful pre-TBOK restore point as an immutable baseline.
+REM   Preserve the first successful pre-TBOK restore point as an immutable baseline.
 setlocal EnableExtensions DisableDelayedExpansion
 set "TBOK_BASELINE_DIR=%ProgramData%\TBOK\Rollback\Baseline"
 set "TBOK_BASELINE_FILE=%ProgramData%\TBOK\Rollback\Baseline\OriginalRestorePoint.ini"
@@ -4551,19 +4477,17 @@ call :LOG INFOGREEN: Original pre-TBOK restore baseline was recorded and will no
 exit /b 0
 
 :UndoRestoreMenu
-:: /UNDO restores the original pre-TBOK values captured before /OPTIMIZE or
-:: /GAMING changed the computer. TBOK preserves the first captured state of each
-:: setting across repeated runs and rebuilds a computer-specific Undo script from
-:: the cumulative baseline. The generated script follows TBOK's logical order
-:: and uses the same Windows methods used to apply the changes.
-::
-:: Before execution, TBOK validates the package's MachineGuid, committed status,
-:: ACL, and SHA-256 hash. Local and remote Undo use the recovery package stored on
-:: the affected computer under %ProgramData%\TBOK\Undo\Original.
-::
-:: Undo covers supported Optimize and Gaming configuration changes. It does not
-:: restore files deleted by Cleanup or reverse WinGet upgrades or DISM servicing.
-:: Removed AppX packages are reinstalled through WinGet when the PC is online.
+REM   /UNDO restores the original pre-TBOK values captured before /OPTIMIZE or
+REM   /GAMING changed the computer. TBOK preserves the first captured state of each
+REM   setting across repeated runs and rebuilds a computer-specific Undo script from
+REM   the cumulative baseline. The generated script follows TBOK's logical order
+REM   and uses the same Windows methods used to apply the changes.
+REM   Before execution, TBOK validates the package's MachineGuid, committed status,
+REM   ACL, and SHA-256 hash. Local and remote Undo use the recovery package stored on
+REM   the affected computer under %ProgramData%\TBOK\Undo\Original.
+REM   Undo covers supported Optimize and Gaming configuration changes. It does not
+REM   restore files deleted by Cleanup or reverse WinGet upgrades or DISM servicing.
+REM   Removed AppX packages are reinstalled through WinGet when the PC is online.
 set "TBOK_UNDO_SCOPE="
 cls
 echo ================================================================
@@ -4763,9 +4687,9 @@ endlocal
 exit /b 0
 
 :RequireRollbackProtection
-:: Return codes:
-:: 0 = Rollback protection is usable.
-:: 1 = Complete rollback protection could not be created.
+REM   Return codes:
+REM   0 = Rollback protection is usable.
+REM   1 = Complete rollback protection could not be created.
 set "ProtectedOperation=%~1"
 set "RollbackRC="
 set "RollbackResult=1"
@@ -4776,43 +4700,18 @@ if not defined ProtectedOperation (
 
 if defined TBOK_ROLLBACK_ALREADY_VERIFIED (
     call :LOG Rollback protection was already verified during this session.
-    call :LOG Reusing the existing restore-point and registry-backup state.
+    call :LOG Reusing the existing restore-point and Undo baseline state.
     exit /b 0
 )
 
-REM Fix9: the restore point is started first and runs in the background while the
+REM The restore point is started first and runs in the background while the
 REM read-only original-state capture below completes. It is finished before return.
-set "TBOK_BACKUPS_ALREADY_EXIST=0"
-set "TBOK_TODAY="
-set "TBOK_EXISTING_BACKUP_DIR="
-
-for /f "delims=" %%A in (
-    'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Get-Date -Format yyyyMMdd"'
-) do (
-    set "TBOK_TODAY=%%A"
-)
-
-set "TBOK_ROLLBACK_ROOT=%ProgramData%\TBOK\RegistryBackups"
-if not exist "!TBOK_ROLLBACK_ROOT!" mkdir "!TBOK_ROLLBACK_ROOT!" >nul 2>&1
-if defined TBOK_TODAY (
-    for /d %%D in ("!TBOK_ROLLBACK_ROOT!\TBOK-RegistryBackups-%COMPUTERNAME%-!TBOK_TODAY!-*") do (
-        if exist "%%~fD\HKLM-Before-TBOK.reg" (
-            if exist "%%~fD\HKCU-ExecutionAccount-Before-TBOK.reg" (
-                set "TBOK_BACKUPS_ALREADY_EXIST=1"
-                set "TBOK_EXISTING_BACKUP_DIR=%%~fD"
-            )
-        )
-    )
-)
-
 set "RollbackRC=1"
 set "TBOK_RP_PENDING="
-if not "!TBOK_BACKUPS_ALREADY_EXIST!"=="1" (
-    set "TBOK_RP_ASYNC=1"
-    call :PrepareRollbackProtection
-    set "RollbackRC=!ERRORLEVEL!"
-    set "TBOK_RP_ASYNC="
-)
+set "TBOK_RP_ASYNC=1"
+call :PrepareRollbackProtection
+set "RollbackRC=!ERRORLEVEL!"
+set "TBOK_RP_ASYNC="
 call :InitializeSelectiveStateManifest
 if errorlevel 1 (
     call :LOG CRITICAL: Selective rollback manifest initialization failed. No optimization changes will be applied.
@@ -4836,20 +4735,6 @@ if defined TBOK_RP_PENDING (
     call :PrepareRollbackProtectionFinish
     set "RollbackRC=!ERRORLEVEL!"
 )
-if "!TBOK_BACKUPS_ALREADY_EXIST!"=="1" (
-    call :LOG Legacy registry backup files from today were found and will be retained as supplemental recovery artifacts.
-    call :LOG Backup directory: !TBOK_EXISTING_BACKUP_DIR!
-    call :LOG Selective manifest and extended baseline were validated; duplicate legacy registry exports will not be created.
-    set "TBOK_RESTORE_POINT_FAILED=1"
-    set "TBOK_ROLLBACK_ALREADY_VERIFIED=1"
-    set "RollbackResult=0"
-    goto :RequireRollbackProtectionComplete
-)
-
-set "TBOK_BACKUPS_ALREADY_EXIST="
-set "TBOK_TODAY="
-set "TBOK_EXISTING_BACKUP_DIR="
-
 if "!RollbackRC!"=="0" (
     if defined TBOK_RP_REUSED (call :LOG Restore-point rollback protection reuses today's TBOK restore point.) else (call :LOG Restore-point rollback protection was created successfully.)
     set "TBOK_ROLLBACK_ALREADY_VERIFIED=1"
@@ -4876,9 +4761,6 @@ goto :RequireRollbackProtectionComplete
 :RequireRollbackProtectionComplete
 set "ProtectedOperation="
 set "RollbackRC="
-set "TBOK_BACKUPS_ALREADY_EXIST="
-set "TBOK_TODAY="
-set "TBOK_EXISTING_BACKUP_DIR="
 
 exit /b !RollbackResult!
 
@@ -4889,7 +4771,7 @@ set "TBOK_PROFILE_FAILED=0"
 exit /b 0
 
 :ResolveBuild26300OptimizationGate
-:: Exclude conflicting gaming changes on build 26300.9818 and newer.
+REM   Exclude conflicting gaming changes on build 26300.9818 and newer.
 if defined TBOK_BUILD_26300_GATE_RESOLVED exit /b 0
 set "TBOK_BUILD_26300_GATE_RESOLVED=1"
 set "TBOK_BUILD_26300_9818_OR_NEWER=0"
@@ -4907,8 +4789,8 @@ if "!TBOK_BUILD_26300_9818_OR_NEWER!"=="1" (
 exit /b 0
 
 :ResolveSystemPolicy
-:: Resolve all hardware-dependent targets only after the hardware profile
-:: has completed successfully.
+REM   Resolve all hardware-dependent targets only after the hardware profile
+REM   has completed successfully.
 if defined TBOK_POLICY_ALREADY_RESOLVED exit /b 0
 if not defined TBOK_SYSTEM_PROFILE_READY (
     call :LOG ERROR: The complete hardware profile is unavailable.
@@ -4937,7 +4819,7 @@ if not defined TBOK_DRIVETYPE set "TBOK_DRIVETYPE=UNKNOWN"
 if not defined CHASSISTYPE set "CHASSISTYPE=Unknown"
 
 call :ShowAnalysisProgress 89 "Resolving chassis-dependent power policy"
-:: Hibernation and Gaming power-plan policies.
+REM   Hibernation and Gaming power-plan policies.
 if /I "!CHASSISTYPE!"=="Laptop" (
     set "TBOK_HIBERNATION_POLICY=Enabled"
     set "TBOK_POWERPLAN_POLICY=Current"
@@ -4949,59 +4831,59 @@ if /I "!CHASSISTYPE!"=="Laptop" (
         set "TBOK_POWERPLAN_POLICY=Ultimate Performance"
     )
 )
-REM Perf3-Fix1: Ultimate Performance and power-throttling changes are for physical desktops only.
+REM Ultimate Performance and power-throttling changes are for physical desktops only.
 if "!TBOK_IS_VIRTUAL!"=="1" if /I "!TBOK_POWERPLAN_POLICY!"=="Ultimate Performance" set "TBOK_POWERPLAN_POLICY=Unchanged"
 
 call :ShowAnalysisProgress 91 "Resolving RAM and storage memory policy"
-:: Resolve the combined RAM and system-drive memory policy.
-::
-:: RAM <= 16 GB + SSD:
-::   SysMain Automatic
-::   Memory Compression Enabled through MMAgent
-::   Page Combining Enabled through MMAgent
-::   OperationAPI Enabled through MMAgent
-::   EnablePrefetcher 0 through PrefetchParameters
-::   Application PreLaunch Disabled through MMAgent
-::
-:: RAM <= 16 GB + HDD:
-::   SysMain Automatic
-::   Memory Compression Enabled through MMAgent
-::   Page Combining Enabled through MMAgent
-::   OperationAPI Enabled through MMAgent
-::   EnablePrefetcher 2 through PrefetchParameters
-::   Application PreLaunch Disabled through MMAgent
-::
-:: RAM <= 16 GB + UNKNOWN:
-::   SysMain Automatic
-::   Memory Compression Enabled through MMAgent
-::   Page Combining Enabled through MMAgent
-::   OperationAPI Enabled through MMAgent
-::   EnablePrefetcher 2 through PrefetchParameters
-::   Application PreLaunch Disabled through MMAgent
-::
-:: RAM > 16 GB + SSD:
-::   SysMain Automatic
-::   Memory Compression Enabled through MMAgent
-::   Page Combining Enabled through MMAgent
-::   OperationAPI Enabled through MMAgent
-::   EnablePrefetcher 0 through PrefetchParameters
-::   Application PreLaunch Disabled through MMAgent
-::
-:: RAM > 16 GB + HDD:
-::   SysMain Automatic and Running
-::   Memory Compression Enabled through MMAgent
-::   Page Combining Enabled through MMAgent
-::   OperationAPI Enabled through MMAgent
-::   EnablePrefetcher 3 through PrefetchParameters
-::   Application PreLaunch Disabled through MMAgent
-::
-:: RAM > 16 GB + UNKNOWN:
-::   SysMain Automatic
-::   Memory Compression Enabled through MMAgent
-::   Page Combining Enabled through MMAgent
-::   OperationAPI Enabled through MMAgent
-::   EnablePrefetcher Unchanged
-::   Application PreLaunch Unchanged
+REM   Resolve the combined RAM and system-drive memory policy.
+REM  
+REM   RAM <= 16 GB + SSD:
+REM     SysMain Automatic
+REM     Memory Compression Enabled through MMAgent
+REM     Page Combining Enabled through MMAgent
+REM     OperationAPI Enabled through MMAgent
+REM     EnablePrefetcher 0 through PrefetchParameters
+REM     Application PreLaunch Disabled through MMAgent
+REM  
+REM   RAM <= 16 GB + HDD:
+REM     SysMain Automatic
+REM     Memory Compression Enabled through MMAgent
+REM     Page Combining Enabled through MMAgent
+REM     OperationAPI Enabled through MMAgent
+REM     EnablePrefetcher 2 through PrefetchParameters
+REM     Application PreLaunch Disabled through MMAgent
+REM  
+REM   RAM <= 16 GB + UNKNOWN:
+REM     SysMain Automatic
+REM     Memory Compression Enabled through MMAgent
+REM     Page Combining Enabled through MMAgent
+REM     OperationAPI Enabled through MMAgent
+REM     EnablePrefetcher 2 through PrefetchParameters
+REM     Application PreLaunch Disabled through MMAgent
+REM  
+REM   RAM > 16 GB + SSD:
+REM     SysMain Automatic
+REM     Memory Compression Enabled through MMAgent
+REM     Page Combining Enabled through MMAgent
+REM     OperationAPI Enabled through MMAgent
+REM     EnablePrefetcher 0 through PrefetchParameters
+REM     Application PreLaunch Disabled through MMAgent
+REM  
+REM   RAM > 16 GB + HDD:
+REM     SysMain Automatic and Running
+REM     Memory Compression Enabled through MMAgent
+REM     Page Combining Enabled through MMAgent
+REM     OperationAPI Enabled through MMAgent
+REM     EnablePrefetcher 3 through PrefetchParameters
+REM     Application PreLaunch Disabled through MMAgent
+REM  
+REM   RAM > 16 GB + UNKNOWN:
+REM     SysMain Automatic
+REM     Memory Compression Enabled through MMAgent
+REM     Page Combining Enabled through MMAgent
+REM     OperationAPI Enabled through MMAgent
+REM     EnablePrefetcher Unchanged
+REM     Application PreLaunch Unchanged
 
 set "TBOK_SYSMAIN_MODE=auto"
 
@@ -5038,7 +4920,7 @@ if !TBOK_MEMORY_MB! LEQ 16384 (
 )
 
 call :ShowAnalysisProgress 94 "Resolving virtual-memory policy"
-:: Page-file policy.
+REM   Page-file policy.
 if !TBOK_MEMORY_MB! GEQ 32768 (
     set "TBOK_PAGEFILE_POLICY=Unchanged"
 ) else if !TBOK_MEMORY_MB! LSS 8192 (
@@ -5075,10 +4957,8 @@ set "TBOK_POLICY_ALREADY_RESOLVED=1"
 call :ShowAnalysisProgress 100 "Optimization policy ready"
 exit /b 0
 
-
-:: Restore the original SystemRestorePointCreationFrequency value.
-
 :RestorePointFrequency
+REM   Restore the original SystemRestorePointCreationFrequency value.
 setlocal DisableDelayedExpansion
 call :LOG Restoring previous restore point frequency setting
 
@@ -5107,9 +4987,9 @@ call :LOG Removed the temporary SystemRestorePointCreationFrequency override.
 exit /b 0
 
 :RestoreServiceAfterCleanup
-:: Fix22: success is judged by the service state, not the net start exit code.
-:: Windows can start a trigger-start service such as BITS on its own during cleanup,
-:: and net start then reports an error even though the service is running.
+REM   Success is judged by the service state, not the net start exit code.
+REM   Windows can start a trigger-start service such as BITS on its own during cleanup,
+REM   and net start then reports an error even though the service is running.
 if not "%~2"=="0" exit /b 0
 "%SystemRoot%\System32\net.exe" start "%~1" >nul 2>&1
 call :CleanupServiceRunning "%~1"
@@ -5128,15 +5008,14 @@ call :LOG Restored service %~1 to its pre-cleanup running state.
 exit /b 0
 
 :CleanupServiceRunning
-:: Fix22: returns 0 when the service is running or starting.
+REM   Returns 0 when the service is running or starting.
 "%SystemRoot%\System32\sc.exe" query "%~1" 2>nul | "%SystemRoot%\System32\findstr.exe" /R /C:"STATE *: *[24] " >nul
 exit /b %ERRORLEVEL%
 
 :CleanupAppPresent
-:: Fix22: returns 0 when any listed location exists, so BeardSweeper only cleans
-:: applications that are installed. Paths that start with a drive letter are checked
-:: as given; other paths are checked inside every user profile folder.
-:: Usage: call :CleanupAppPresent "path1" ["path2" ...]
+REM   Returns 0 when any listed location exists, so BeardSweeper only cleans applications that are installed. Paths that start with a drive letter are checked
+REM   as given; other paths are checked inside every user profile folder.
+REM   Usage: call :CleanupAppPresent "path1" ["path2" ...]
 setlocal EnableExtensions DisableDelayedExpansion
 set "CAP_FOUND="
 :CleanupAppPresentNext
@@ -5161,9 +5040,9 @@ if not "!BuildRemoteControllerRC!"=="0" (
     exit /b !BuildRemoteControllerRC!
 )
 
-:: Paths and argument text may contain literal exclamation marks.
-:: Disable delayed expansion before reading or copying those values so CMD
-:: does not interpret content between exclamation marks as variable names.
+REM   Paths and argument text may contain literal exclamation marks.
+REM   Disable delayed expansion before reading or copying those values so CMD
+REM   does not interpret content between exclamation marks as variable names.
 setlocal DisableDelayedExpansion
 
 echo.
@@ -5180,14 +5059,14 @@ echo.
 
 set "TBOK_LOCAL_OUTPUT_PATH=%TBOK_SCRIPT_DIR%"
 
-:: Remove the trailing backslash before passing LocalOutputPath.
+REM   Remove the trailing backslash before passing LocalOutputPath.
 if "%TBOK_LOCAL_OUTPUT_PATH:~-1%"=="\" (
     set "TBOK_LOCAL_OUTPUT_PATH=%TBOK_LOCAL_OUTPUT_PATH:~0,-1%"
 )
 
-:: Export the exact values while delayed expansion is disabled.
-:: PowerShell inherits these environment variables without CMD reparsing
-:: literal exclamation marks in paths or argument text.
+REM   Export the exact values while delayed expansion is disabled.
+REM   PowerShell inherits these environment variables without CMD reparsing
+REM   literal exclamation marks in paths or argument text.
 set "TBOK_REMOTE_SOURCE_ENV=%TBOK_SCRIPT_PATH%"
 set "TBOK_REMOTE_HOST_ENV=%TBOK_REMOTE_HOST%"
 set "TBOK_REMOTE_BATCH_ENV=%TBOK_SCRIPT_PATH%"
@@ -5222,10 +5101,9 @@ set "TBOK_REMOTE_HOST_ENV="
 set "TBOK_REMOTE_BATCH_ENV="
 set "TBOK_REMOTE_OUTPUT_ENV="
 set "TBOK_REMOTE_ARGS_ENV="
-set "TBOK_REMOTE_CONTROLLER_READY="
 
-:: Export only the numeric return code while returning to the caller's
-:: original delayed-expansion state.
+REM   Export only the numeric return code while returning to the caller's
+REM   original delayed-expansion state.
 endlocal & set "RemoteControllerRC=%RemoteControllerRC%"
 
 if not "!RemoteControllerRC!"=="0" (
@@ -5276,7 +5154,7 @@ set "RemoteListRC=%ERRORLEVEL%"
 endlocal & exit /b %RemoteListRC%
 
 :RunSequenceOperation
-:: Usage: call :RunSequenceOperation "Helper" "Description"
+REM   Usage: call :RunSequenceOperation "Helper" "Description"
 call :LOG Sequence operation: %~2
 call :%~1
 set "TBOK_OPERATION_RC=!ERRORLEVEL!"
@@ -5289,7 +5167,7 @@ call :LOG Sequence operation completed: %~2
 exit /b 0
 
 :StopServiceForCleanup
-:: 0 = stopped by TBOK; 1 = not running; 2 = stop failed.
+REM   0 = stopped by TBOK; 1 = not running; 2 = stop failed.
 setlocal DisableDelayedExpansion
 "%SystemRoot%\System32\sc.exe" query "%~1" 2>nul | findstr /R /C:"STATE *: *4 " >nul
 if errorlevel 1 (endlocal & exit /b 1)
@@ -5304,11 +5182,10 @@ call :LOG Temporarily stopped service %~1 for cleanup.
 exit /b 0
 
 :UnlockHiddenPowerSettings
-:: Expose settings that already define an Attributes value.
-::
-:: Return codes:
-::   0 = Enumeration and all required writes/verifications succeeded.
-::   1 = Enumeration, write, report generation, or verification failed.
+REM   Expose settings that already define an Attributes value.
+REM   Return codes:
+REM     0 = Enumeration and all required writes/verifications succeeded.
+REM     1 = Enumeration, write, report generation, or verification failed.
 if defined TBOK_POWER_SETTINGS_ALREADY_EXPOSED (
     call :LOG Power-setting visibility was already processed during this script session.
     exit /b 0
@@ -5450,8 +5327,8 @@ exit /b 0
 :END-SCRIPT-HELPERS
 
 :TBOK-MAIN
-:: Main startup, argument parsing, menu routing, and operation entry points begin here.
-::enable extended script logic and delayed expansion
+REM   Main startup, argument parsing, menu routing, and operation entry points begin here.
+REM  enable extended script logic and delayed expansion
 setlocal EnableExtensions EnableDelayedExpansion
 
 call :DetectRemoteRequest %*
@@ -5474,8 +5351,8 @@ if defined TBOK_REMOTE_HOST (
 )
 
 :LogFile
-:: Reuse newest logfile for this computer unless /NEWLOG was specified.
-::Log stored in current script directory with computername, date, time stamped info for multi-pc deployments or multi-run
+REM   Reuse newest logfile for this computer unless /NEWLOG was specified.
+REM  Log stored in current script directory with computername, date, time stamped info for multi-pc deployments or multi-run
 set "TBOK_TIMESTAMP="
 
 for /f "delims=" %%A in ('powershell.exe -NoLogo -NoProfile -NonInteractive -Command "Get-Date -Format yyyyMMdd-HHmmss"') do (
@@ -5495,7 +5372,7 @@ for %%A in (%*) do (
 set "TBOK_LOG_WAS_CREATED=0"
 set "LOGFILE="
 
-:: User explicitly requested a fresh logfile.
+REM   User explicitly requested a fresh logfile.
 if "!TBOK_NEWLOG_REQUESTED!"=="0" (
     for /f "usebackq delims=" %%L in (`
     dir /b /a-d /o-d "%TBOK_SCRIPT_DIR%TBOKwinOptimizer-%COMPUTERNAME%-*.log" 2^>nul
@@ -5530,10 +5407,9 @@ if "!TBOK_NEWLOG_REQUESTED!"=="1" (
 )
 set "TBOK_LOG_WAS_CREATED="
 
-:: Broad registry exports are no longer created. The restore point and the generated
-:: Undo package are the rollback methods.
-
-:: Record PowerShell environment details in the log only.
+REM   Broad registry exports are no longer created. The restore point and the generated
+REM   Undo package are the rollback methods.
+REM   Record PowerShell environment details in the log only.
 call :ShowAnalysisProgress 4 "Recording Windows PowerShell environment details"
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
     "$v=$PSVersionTable.PSVersion;" ^
@@ -5546,17 +5422,15 @@ call :ShowAnalysisProgress 4 "Recording Windows PowerShell environment details"
     "    Write-Output ('Execution policy '+$_.Scope+'='+$_.ExecutionPolicy)" ^
     "}" >>"!LOGFILE!" 2>&1
 
-set "TBOK_RESTORE_POINT_FAILED=0"
 set "TBOK_STATE_ROOT=%ProgramData%\TBOK\Rollback\Baseline\OriginalState"
 set "TBOK_STATE_MANIFEST=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\manifest.jsonl"
 set "TBOK_STATE_INDEX=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\captured.index"
-set "TBOK_STATE_FORMAT=2"
 set "TBOK_EXTENDED_STATE=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\extended-state.clixml"
 
-:: Initialize the consolidated service and scheduled-task queues.
+REM   Initialize the consolidated service and scheduled-task queues.
 call :InitializeTemporaryPlans
 
-:: Continue to command-line switch parsing.
+REM   Continue to command-line switch parsing.
 goto :Switches
 
 :Switches
@@ -5683,15 +5557,29 @@ if defined TBOK_RUN_UNDO goto :NonInteractiveSequence
 goto :MENU
 
 :NonInteractiveSequence
-::allows multiple run types to be done in sequence with a single command line
+REM  allows multiple run types to be done in sequence with a single command line
 set "TBOK_NONINTERACTIVE=1"
-set "TBOK_SEQUENCE_ACTIVE=1"
 set "TBOK_SEQUENCE_FAILED=0"
 
 call :LOG ================================================================
 call :LOG Starting requested noninteractive operation sequence
 call :LOG ================================================================
 
+REM Hardware, policy and Insider detection run once here, outside Audit's local
+REM scope, so Optimize and Gaming in the same run reuse them instead of detecting again.
+if defined TBOK_RUN_AUDIT (
+    if not defined TBOK_SYSTEM_PROFILE_READY (
+        set "TBOK_ANALYSIS_PROGRESS_SUPPRESS=1"
+        call :GetSystemProfile
+        set "TBOK_ANALYSIS_PROGRESS_SUPPRESS="
+    )
+    if defined TBOK_SYSTEM_PROFILE_READY if not defined TBOK_POLICY_ALREADY_RESOLVED (
+        set "TBOK_LOG_CONSOLE_SUPPRESS=1"
+        call :ResolveSystemPolicy
+        set "TBOK_LOG_CONSOLE_SUPPRESS="
+    )
+    call :DetectWindowsInsiderState
+)
 if defined TBOK_RUN_AUDIT (
     call :LOG Sequence operation: Read-only workstation audit
     call :RunAudit
@@ -5741,7 +5629,6 @@ if "!TBOK_SEQUENCE_FAILED!"=="1" (
     set "TBOK_FINAL_RC=0"
 )
 set "TBOK_OPERATION_RC="
-set "TBOK_SEQUENCE_ACTIVE="
 set "TBOK_RUN_AUDIT="
 set "TBOK_RUN_OPTIMIZE="
 set "TBOK_RUN_CLEANUP="
@@ -5772,20 +5659,26 @@ cls
 <nul set /p "=!CLR_TITLE!"
 echo ================================================================
 echo TBOK Tools
-call :ToolsMenuRow "1" "Update apps using winget" ""
-call :ToolsMenuRow "2" "Select Windows right-click context menu" ""
-call :ToolsMenuRow "3" "Enable or Disable Detailed Startup and Shutdown status" ""
-call :ToolsMenuRow "4" "Toggle File Explorer Start Page" ""
-call :ToolsMenuRow "5" "Enable or Disable Taskbar End Task" ""
-call :ToolsMenuRow "6" "Enable or Disable AutoEndTasks - force-close at sign-out" ""
-call :ToolsMenuRow "7" "Return to main menu" ""
+call :ToolsMenuRow "1" "Check for TBOKwinOptimizer updates" ""
+call :ToolsMenuRow "2" "Run the BeardSweeper Disk Cleanup routine" ""
+call :ToolsMenuRow "3" "Update apps using WinGet" ""
+call :ToolsMenuRow "4" "Run a Windows Repair procedure" ""
+echo(
+<nul set /p "=!CLR_TITLE!"
+echo Change Windows Preferences
+call :ToolsMenuRow "5" "Change the Windows 11 right-click context menu" ""
+call :ToolsMenuRow "6" "Enable/Disable detailed Startup and Shutdown messages" ""
+call :ToolsMenuRow "7" "Change File Explorer start page" ""
+call :ToolsMenuRow "8" "Enable/Disable taskbar End Task right-click option" ""
+call :ToolsMenuRow "9" "Enable/Disable AutoEndTasks - force-close at sign-out" ""
+call :ToolsMenuRow "0" "Return to main menu" ""
 <nul set /p "=!CLR_TITLE!"
 echo ================================================================
 <nul set /p "=!CLR_RESET!"
-"%SystemRoot%\System32\choice.exe" /C 1234567 /N /M "Select option: "
+"%SystemRoot%\System32\choice.exe" /C 1234567890 /N /M "Select option: "
 set "TBOK_TOOLS_CHOICE=!ERRORLEVEL!"
 set "TBOK_CAPTURE_OP=TOOLS"
-if "!TBOK_TOOLS_CHOICE!"=="1" (
+if "!TBOK_TOOLS_CHOICE!"=="3" (
     echo Starting WinGet application updates. Package output will be displayed below.
     call :WinGet
     set "TBOK_TOOLS_RC=!ERRORLEVEL!"
@@ -5794,7 +5687,7 @@ if "!TBOK_TOOLS_CHOICE!"=="1" (
     pause
     goto :ToolsMenu
 )
-if "!TBOK_TOOLS_CHOICE!"=="2" (
+if "!TBOK_TOOLS_CHOICE!"=="5" (
     call :ToggleWindowsContextMenu
     set "TBOK_TOOLS_RC=!ERRORLEVEL!"
     call :LOG Tools context-menu toggle exit code !TBOK_TOOLS_RC!.
@@ -5803,7 +5696,7 @@ if "!TBOK_TOOLS_CHOICE!"=="2" (
     pause
     goto :ToolsMenu
 )
-if "!TBOK_TOOLS_CHOICE!"=="3" (
+if "!TBOK_TOOLS_CHOICE!"=="6" (
     echo Checking detailed startup and shutdown status...
     call :ToggleDetailedStartupShutdownStatus
     set "TBOK_TOOLS_RC=!ERRORLEVEL!"
@@ -5813,7 +5706,7 @@ if "!TBOK_TOOLS_CHOICE!"=="3" (
     pause
     goto :ToolsMenu
 )
-if "!TBOK_TOOLS_CHOICE!"=="4" (
+if "!TBOK_TOOLS_CHOICE!"=="7" (
     echo Checking File Explorer start page...
     call :ToggleToolsExplorerStartPage
     set "TBOK_TOOLS_RC=!ERRORLEVEL!"
@@ -5823,7 +5716,7 @@ if "!TBOK_TOOLS_CHOICE!"=="4" (
     pause
     goto :ToolsMenu
 )
-if "!TBOK_TOOLS_CHOICE!"=="5" (
+if "!TBOK_TOOLS_CHOICE!"=="8" (
     echo Checking Taskbar End Task preference...
     call :ToggleToolsTaskbarEndTask
     set "TBOK_TOOLS_RC=!ERRORLEVEL!"
@@ -5833,7 +5726,7 @@ if "!TBOK_TOOLS_CHOICE!"=="5" (
     pause
     goto :ToolsMenu
 )
-if "!TBOK_TOOLS_CHOICE!"=="6" (
+if "!TBOK_TOOLS_CHOICE!"=="9" (
     echo Checking AutoEndTasks preference...
     call :ToggleToolsAutoEndTasks
     set "TBOK_TOOLS_RC=!ERRORLEVEL!"
@@ -5843,7 +5736,104 @@ if "!TBOK_TOOLS_CHOICE!"=="6" (
     pause
     goto :ToolsMenu
 )
-if "!TBOK_TOOLS_CHOICE!"=="7" exit /b 0
+if "!TBOK_TOOLS_CHOICE!"=="1" (
+    call :ToolsCheckForUpdates
+    pause
+    goto :ToolsMenu
+)
+if "!TBOK_TOOLS_CHOICE!"=="2" (
+    call :LOG Tools: BeardSweeper Disk Cleanup started.
+    call :BeardSweeper
+    set "TBOK_TOOLS_RC=!ERRORLEVEL!"
+    call :LOG Tools BeardSweeper exit code !TBOK_TOOLS_RC!.
+    call :CommitToolsCaptures
+    if not "!TBOK_TOOLS_RC!"=="0" echo BeardSweeper reported one or more cleanup failures. Review the logfile.
+    pause
+    goto :ToolsMenu
+)
+if "!TBOK_TOOLS_CHOICE!"=="4" (
+    echo(
+    echo Windows Repair is not available yet. It will be added in a future release.
+    call :LOG Tools: Windows Repair selected; not yet available in this version.
+    pause
+    goto :ToolsMenu
+)
+if "!TBOK_TOOLS_CHOICE!"=="10" exit /b 0
+exit /b 0
+
+:ToolsCheckForUpdates
+REM   Checks GitHub for a newer stable TBOK release. Runs only from the Tools menu.
+REM   The download is verified by size, the SHA-256 digest GitHub publishes, the
+REM   script header and its VERSION line, then saved next to this script under a new
+REM   name. The running script is never replaced and the new one is never started.
+setlocal EnableExtensions DisableDelayedExpansion
+set "TBOK_UPD_REPO=TheBeardofKnowledge/TBOK-Win11Optimizer"
+set "TBOK_UPD_ASSET=TBOKwinOptimizer.bat"
+set "TBOK_UPD_OUT=%TEMP%\TBOK-UpdateCheck-%RANDOM%%RANDOM%.txt"
+set "TBOK_UPD_MODE=CHECK"
+echo Checking GitHub for the latest TBOK release...
+call :LOG Tools update check started. Installed version %VERSION%.
+call :RunUpdatePayload
+call :ReadUpdateResult
+if /I "%UPD_STATUS%"=="CURRENT" (
+    echo You have the latest release, version %UPD_CURRENT%.
+    call :LOG Tools update check: version %UPD_CURRENT% is current.
+    goto :ToolsCheckForUpdatesEnd
+)
+if /I "%UPD_STATUS%"=="NEWER" (
+    echo This copy, version %UPD_CURRENT%, is newer than the latest published release, %UPD_LATEST%.
+    call :LOG Tools update check: installed %UPD_CURRENT% is newer than release %UPD_LATEST%.
+    goto :ToolsCheckForUpdatesEnd
+)
+if /I not "%UPD_STATUS%"=="UPDATE" (
+    echo Update check could not be completed: %UPD_MESSAGE%
+    call :LOG WARNING: Tools update check failed: %UPD_MESSAGE%
+    goto :ToolsCheckForUpdatesEnd
+)
+echo(
+echo A newer release is available.
+echo   Installed version : %UPD_CURRENT%
+echo   Latest release    : %UPD_LATEST%, published %UPD_PUBLISHED%
+echo   Release notes     : %UPD_NOTES%
+echo(
+"%SystemRoot%\System32\choice.exe" /C YN /N /M "Download version %UPD_LATEST% next to this script? [Y/N]: "
+if errorlevel 2 (
+    echo No download was made.
+    call :LOG Tools update check: version %UPD_LATEST% available; download declined.
+    goto :ToolsCheckForUpdatesEnd
+)
+set "TBOK_UPD_MODE=DOWNLOAD"
+set "TBOK_UPD_EXPECT=%UPD_LATEST%"
+echo Downloading and verifying version %UPD_LATEST%...
+call :RunUpdatePayload
+call :ReadUpdateResult
+if /I not "%UPD_STATUS%"=="DOWNLOADED" (
+    echo Download failed: %UPD_MESSAGE%
+    call :LOG WARNING: Tools update download failed: %UPD_MESSAGE%
+    goto :ToolsCheckForUpdatesEnd
+)
+echo(
+echo Version %UPD_LATEST% was downloaded and verified:
+echo   %UPD_FILE%
+if defined UPD_MESSAGE echo   %UPD_MESSAGE%
+echo To use it, exit TBOK and run the new file. This copy was not changed.
+call :LOG INFOGREEN: Tools update: version %UPD_LATEST% downloaded and verified to %UPD_FILE%. SHA-256 %UPD_SHA256%
+start "" "%SystemRoot%\explorer.exe" /select,"%UPD_FILE%"
+:ToolsCheckForUpdatesEnd
+if exist "%TBOK_UPD_OUT%" del /q "%TBOK_UPD_OUT%" >nul 2>&1
+endlocal
+exit /b 0
+
+:RunUpdatePayload
+if exist "%TBOK_UPD_OUT%" del /q "%TBOK_UPD_OUT%" >nul 2>&1
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';$prefix='::TBOK-UPDATE-PS::';$payload=foreach($line in [IO.File]::ReadLines($env:TBOK_SCRIPT_PATH)){if($line.StartsWith($prefix,[StringComparison]::Ordinal)){$line.Substring($prefix.Length)}};if(-not$payload){throw'Embedded TBOK-UPDATE-PS payload was not found.'};& ([ScriptBlock]::Create(($payload-join[Environment]::NewLine)));if($null-eq$global:LASTEXITCODE){exit 0}else{exit [int]$global:LASTEXITCODE}" >>"%LOGFILE%" 2>&1
+exit /b
+
+:ReadUpdateResult
+for %%V in (STATUS LATEST CURRENT PUBLISHED NOTES MESSAGE FILE SHA256) do set "UPD_%%V="
+if exist "%TBOK_UPD_OUT%" for /f "usebackq tokens=1,* delims==" %%A in ("%TBOK_UPD_OUT%") do set "UPD_%%A=%%B"
+if not defined UPD_STATUS set "UPD_STATUS=ERROR"
+if not defined UPD_MESSAGE if /I "%UPD_STATUS%"=="ERROR" set "UPD_MESSAGE=No result was returned. See the log."
 exit /b 0
 
 :ToolsMenuRow
@@ -5855,7 +5845,7 @@ if not "!TBOK_TOOLS_ROW:~62,1!"=="" (
     endlocal & exit /b 1
 )
 set "TBOK_TOOLS_ROW=!TBOK_TOOLS_ROW!!TBOK_TOOLS_ROW_PAD!"
-if "%~1"=="7" (
+if "%~1"=="0" (
     echo(!CLR_GREEN!*!TBOK_TOOLS_ROW:~0,62!*!CLR_RESET!
 ) else (
     echo(!CLR_OPTION!*!TBOK_TOOLS_ROW:~0,62!*!CLR_RESET!
@@ -5863,7 +5853,7 @@ if "%~1"=="7" (
 endlocal
 exit /b 0
 
-:: Resolve one interactive Explorer owner SID; never assume elevated HKCU.
+REM   Resolve one interactive Explorer owner SID; never assume elevated HKCU.
 :ResolveToolsInteractiveSID
 set "TBOK_TOOLS_SID="
 set "TBOK_TOOLS_SID_REPORT=%TEMP%\TBOK-InteractiveSID-%RANDOM%-%RANDOM%.txt"
@@ -5885,11 +5875,11 @@ if errorlevel 1 (call :LOG ERROR: Interactive user registry hive is not loaded.&
 call :LOG Tools interactive user SID: !TBOK_TOOLS_SID!.
 exit /b 0
 
-:: Verify an empty REG_SZ default value using the same typed check as TBOK Optimize.
+REM   Verify an empty REG_SZ default value using the same typed check as TBOK Optimize.
 :CheckToolsClassicKey
 setlocal DisableDelayedExpansion
 set "TBOK_TOOLS_CHECK_PATH=%~1"
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';try{$p=$env:TBOK_TOOLS_CHECK_PATH.Split('\',3);if($p.Count-ne3-or$p[0]-ne'HKU'){exit 2};$base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::Users,[Microsoft.Win32.RegistryView]::Default);try{$key=$base.OpenSubKey($p[1]+'\'+$p[2],$false);if(-not$key){exit 1};try{if($key.SubKeyCount -ne 0){exit 2};$names=@($key.GetValueNames());if($names.Count-ne1-or$names[0]-ne''-or$key.GetValueKind('')-ne[Microsoft.Win32.RegistryValueKind]::String-or[string]$key.GetValue('')-cne''){exit 2};exit 0}finally{$key.Dispose()}}finally{$base.Dispose()}}catch{exit 2}" >nul 2>>"%LOGFILE%"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';try{$p=$env:TBOK_TOOLS_CHECK_PATH.Split('\',3);if($p.Count-ne3-or$p[0]-ne'HKU'){exit 2};$base=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::Users,[Microsoft.Win32.RegistryView]::Default);try{$key=$base.OpenSubKey($p[1]+'\'+$p[2],$false);if(-not$key){exit 1};try{if($key.SubKeyCount -ne 0){exit 2};$names=@($key.GetValueNames());if($names.Count-eq0){exit 3};if($names.Count-ne1-or$names[0]-ne''-or$key.GetValueKind('')-ne[Microsoft.Win32.RegistryValueKind]::String-or[string]$key.GetValue('')-cne''){exit 2};exit 0}finally{$key.Dispose()}}finally{$base.Dispose()}}catch{exit 2}" >nul 2>>"%LOGFILE%"
 set "TBOK_TOOLS_CHECK_RC=%ERRORLEVEL%"
 endlocal & exit /b %TBOK_TOOLS_CHECK_RC%
 
@@ -5908,6 +5898,9 @@ endlocal & exit /b %TBOK_TOOLS_CHECK_RC%
  set "TBOK_TOOLS_STATE1=!ERRORLEVEL!"
  call :CheckToolsClassicKey "!TBOK_TOOLS_CLASSIC2!"
  set "TBOK_TOOLS_STATE2=!ERRORLEVEL!"
+ REM A key with no values was left by Optimize in TBOK 1.8.0. Treat it as present; Classic completes it.
+ if "!TBOK_TOOLS_STATE1!"=="3" (echo Note: the Classic override is incomplete and will be repaired or removed.&set "TBOK_TOOLS_STATE1=0")
+ if "!TBOK_TOOLS_STATE2!"=="3" (echo Note: the New override is incomplete and will be repaired or removed.&set "TBOK_TOOLS_STATE2=0")
  if "!TBOK_TOOLS_STATE1!"=="2" (echo ERROR: Classic override contains unexpected data. No changes made.&exit /b 1)
  if "!TBOK_TOOLS_STATE2!"=="2" (echo ERROR: Secondary override contains unexpected data. No changes made.&exit /b 1)
  echo.
@@ -5916,7 +5909,7 @@ endlocal & exit /b %TBOK_TOOLS_CHECK_RC%
  if "!TBOK_TOOLS_STATE1!"=="1" if "!TBOK_TOOLS_STATE2!"=="0" echo Current: New Windows 11 override.
  if "!TBOK_TOOLS_STATE1!"=="1" if "!TBOK_TOOLS_STATE2!"=="1" echo Current: Original Windows 11 menu (no override).
  echo.
- echo 1. Classic right-click context menu
+ echo 1. Classic right-click context menu ^(TBOK Optimize default^)
  echo 2. Original Windows 11 context menu
  if "!TBOK_TOOLS_SECONDARY!"=="1" (echo 3. New Windows 11 context menu ^(build-dependent override^)) else (echo 3. New Windows 11 context menu ^(not supported on this build^))
  echo 4. Cancel
@@ -5974,7 +5967,7 @@ endlocal & exit /b %TBOK_TOOLS_CHECK_RC%
  if errorlevel 1 (echo WARNING: Explorer restart failed; sign out and back in.&exit /b 1)
  echo Context-menu configuration completed successfully.
  exit /b 0
-:: Toggle only the interactive user's Explorer LaunchTo setting (1=This PC, 2=Home).
+REM   Toggle only the interactive user's Explorer LaunchTo setting (1=This PC, 2=Home).
 :ToggleToolsExplorerStartPage
 call :ResolveToolsInteractiveSID
 if errorlevel 1 (echo ERROR: Interactive user could not be resolved.&exit /b 1)
@@ -5996,7 +5989,7 @@ if "!TBOK_TOOLS_PREF_VALUE!"=="1" (
 call :ApplyToolsPreferenceDWORD
 exit /b !ERRORLEVEL!
 
-:: Toggle only the interactive user's Taskbar End Task setting.
+REM   Toggle only the interactive user's Taskbar End Task setting.
 :ToggleToolsTaskbarEndTask
 call :ResolveToolsInteractiveSID
 if errorlevel 1 (echo ERROR: Interactive user could not be resolved.&exit /b 1)
@@ -6014,9 +6007,9 @@ if "!TBOK_TOOLS_PREF_VALUE!"=="1" (
 call :ApplyToolsPreferenceDWORD
 exit /b !ERRORLEVEL!
 
-:: Toggle only the interactive user's AutoEndTasks setting.
-:: Enabled  = REG_SZ "1": Windows closes apps that block sign-out or shutdown without a save prompt.
-:: Disabled = value removed: the Windows default, so apps can prompt to save.
+REM   Toggle only the interactive user's AutoEndTasks setting.
+REM   Enabled  = REG_SZ "1": Windows closes apps that block sign-out or shutdown without a save prompt.
+REM   Disabled = value removed: the Windows default, so apps can prompt to save.
 :ToggleToolsAutoEndTasks
 call :ResolveToolsInteractiveSID
 if errorlevel 1 (echo ERROR: Interactive user could not be resolved.&exit /b 1)
@@ -6045,7 +6038,7 @@ echo Preference updated and verified. Sign out and back in for the change to tak
 call :LOG INFOGREEN: Tools AutoEndTasks updated and verified for !TBOK_TOOLS_SID!.
 exit /b 0
 
-:: Return 0 and set value to MISSING or decimal 0/1/2; reject other types and malformed values.
+REM   Return 0 and set value to MISSING or decimal 0/1/2; reject other types and malformed values.
 :ReadToolsPreferenceDWORD
 set "TBOK_TOOLS_PREF_VALUE=MISSING"
 set "TBOK_TOOLS_PREF_TYPE="
@@ -6202,13 +6195,13 @@ cls
 	ECHO. 	TheBeardofKnowledge     https://thebeardofknowledge.bio.link/
 	ECHO. 	Credit...WebFoundUs..   https://tiktok.com/webb_found_us For the Name "Beard Sweeper"
 	ECHO. 	Credit...RayneDance..   https://github.com/RayneDance For improving web browser profile handling
-	ECHO.	Credit...tristanghanks..https://github.com/tristanghanks for catching and fixing all typo errors
+	ECHO.	Credit...tristanghanks..https://github.com/tristanghanks for catching and fixing errors
 	ECHO.
 :StartofScript
 call :LOG *********************************************************************
-:: Capture the system-drive size and free space before cleanup.
-:: Numeric byte values are retained for the final BeardSweeper comparison,
-:: while a separate formatted value is shown to the user.
+REM   Capture the system-drive size and free space before cleanup.
+REM   Numeric byte values are retained for the final BeardSweeper comparison,
+REM   while a separate formatted value is shown to the user.
 
 set "TBOK_DISK_FREE_BEFORE="
 set "TBOK_DISK_TOTAL="
@@ -6270,15 +6263,15 @@ c:\windows\system32\rundll32.exe AppxDeploymentClient.dll,AppxCleanupOrphanPacka
 
 :WindowsUpdatesCleanup
 	ECHO Performing Windows Updates Cleanup
-:: Routine cache cleanup only requires the Windows Update transfer
-:: services to be temporarily stopped. CryptSvc and AppIDSvc are preserved.
+REM   Routine cache cleanup only requires the Windows Update transfer
+REM   services to be temporarily stopped. CryptSvc and AppIDSvc are preserved.
 for %%S in (BITS wuauserv) do (
     call :StopServiceForCleanup "%%S"
     set "CleanupState_%%S=!ERRORLEVEL!"
 )
 	ECHO Clearing Windows Update Cache
 	DEL /S /Q /F "%ALLUSERSPROFILE%\Application Data\Microsoft\Network\Downloader\*.*"	>nul 2>&1
-:: Remove Delivery Optimization logs separately from the content cache.
+REM   Remove Delivery Optimization logs separately from the content cache.
 	DEL /S /Q /F "%systemroot%\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Logs\*.*" >nul 2>&1
 	call :CleanupDeliveryOptimizationCache
 	set "DeliveryOptimizationCleanupRC=!ERRORLEVEL!"
@@ -6297,14 +6290,7 @@ ECHO Cleanup Complete - Restoring previous Windows Update service states
     if not "!BranchCacheCleanupRC!"=="0" (
     call :LOG WARNING: BeardSweeper continued after BranchCache cleanup reported a failure.
 )
-	REM save this for agressive repair ::for %%S in (BITS wuauserv AppIDSvc CryptSvc) do (
-	REM save this for agressive repair ::rmdir /S /Q "%systemroot%\SoftwareDistribution" >nul 2>&1
-	REM save this for agressive repair ::rmdir /S /Q "%systemroot%\system32\catroot2" >nul 2>&1
-	::commented out the below line because rolling back updates is needed, and it's usually only 1-2Gb.
-	::If you don't care about rolling back updates (DANGER Will Robinson), remove the :: in front of the next line.
-	::rmdir /S /Q "%systemroot%\Installer\$PatchCache$"  >nul 2>&1
-	::for extra aggressive Windows Image cleanup uncomment the next line by removing the :: but keep in mind you won't be able to revert this cleanup
-	::DISM /Online /Cleanup-Image /StartComponentCleanup /ResetBase
+
 
 :WindowsTempFilesCleanup
 	ECHO Deleting all System temporary files
@@ -6336,11 +6322,11 @@ if exist "%SystemRoot%\ServiceProfiles\NetworkService\AppData\Local\Temp\" (
     if exist "%SystemRoot%\LiveKernelReports\" (
     DEL /S /Q /F "%SystemRoot%\LiveKernelReports\*.dmp" >nul 2>&1
 )
-	:: The Prefetch folder is intentionally not cleared. The optimize routine sets the
-	:: Windows Prefetch policy by RAM and disk type; wiping Prefetch here undoes that and
-	:: slows the next several boots and first app launches while it is rebuilt. SSDs are
-	:: not helped by clearing it.
-	::DEL /S /Q /F "%systemroot%\System32\sru\*.dat" >nul 2>&1
+	REM   The Prefetch folder is intentionally not cleared. The optimize routine sets the
+	REM   Windows Prefetch policy by RAM and disk type; wiping Prefetch here undoes that and
+	REM   slows the next several boots and first app launches while it is rebuilt. SSDs are
+	REM   not helped by clearing it.
+	REM  DEL /S /Q /F "%systemroot%\System32\sru\*.dat" >nul 2>&1
 
 :WindowsLogs
 	ECHO Cleaning Windows Log Files
@@ -6355,21 +6341,17 @@ if exist "%SystemRoot%\ServiceProfiles\NetworkService\AppData\Local\Temp\" (
 	DEL /S /Q /F "%systemroot%\Logs\WindowsUpdate\*.*" >nul 2>&1
 	DEL /S /Q /F "%systemroot%\Logs\*.LOG" >nul 2>&1
 	DEL /S /Q /F "%systemdrive%\ProgramData\USOshared\Logs\User\*.*" >nul 2>&1
-	:: Windows Error Reporting archives, queues, and temporary data
+	REM   Windows Error Reporting archives, queues, and temporary data
 	DEL /S /Q /F "%ProgramData%\Microsoft\Windows\WER\ReportArchive\*.*" >nul 2>&1
 	DEL /S /Q /F "%ProgramData%\Microsoft\Windows\WER\ReportQueue\*.*" >nul 2>&1
 	DEL /S /Q /F "%ProgramData%\Microsoft\Windows\WER\Temp\*.*" >nul 2>&1
-	:: %systemroot%\System32\sru holds the System Resource Usage Monitor database. It
-	:: backs the Task Manager app history, the network Data Usage page and battery-use
-	:: history. The optimize routine enables the Ndu service specifically to fix the Data
-	:: Usage graph, so this database and its logs are intentionally not deleted.
-	::DEL /S /Q /F "%systemroot%\system32\sru\*.log" >nul 2>&1
 
 :UserProfileCleanup
-ECHO Cleaning up user profiles
+ECHO Cleaning up user profiles. This can take several minutes on PCs with many files...
 setlocal EnableExtensions EnableDelayedExpansion
 
 for /d %%u in ("%SystemDrive%\Users\*") do (
+    echo(      Cleaning temporary files for profile %%~nxu...
     DEL /S /Q /F "%%u\Local Settings\Temp\*.*" >nul 2>&1
     DEL /S /Q /F "%%u\AppData\Local\Temp\*.*" >nul 2>&1
     DEL /S /Q /F "%%u\AppData\Local\Microsoft\Explorer\ThumbCacheToDelete\*" >nul 2>&1
@@ -6388,7 +6370,6 @@ for /d %%u in ("%SystemDrive%\Users\*") do (
 endlocal
 
 :MSOfficeCacheTemp
-set "TBOK_CLEAN_OFFICE_CACHE=0"
 
 if defined TBOK_NONINTERACTIVE (
     call :LOG Noninteractive cleanup: Microsoft application and synchronization caches will be preserved.
@@ -6415,7 +6396,6 @@ IF ERRORLEVEL 2 (
     goto :OfficeFilesDecisionComplete
 )
 
-set "TBOK_CLEAN_OFFICE_CACHE=1"
 call :LOG Microsoft application and synchronization cache cleanup was explicitly approved.
 
 
@@ -6432,12 +6412,7 @@ for /d %%u in ("%SystemDrive%\Users\*") do (
     DEL /S /Q /F "%%u\AppData\Local\Microsoft\Office\16.0\OfficeFileCache\*.*" >nul 2>&1
     DEL /S /Q /F "%%u\AppData\Roaming\Microsoft\OneNote\16.0\cache\*.*" >nul 2>&1
 )
-:: Always preserve the following user-data locations:
-::   %%u\AppData\Roaming\Microsoft\PowerPoint
-::   %%u\AppData\Roaming\Microsoft\Word
-::   %%u\AppData\Roaming\Microsoft\Excel
-:: These may contain AutoRecover data, templates, add-ins, macros,
-:: Word STARTUP data, Excel XLSTART data, and PERSONAL.XLSB.
+
 
 :FreakenMicrosoftTeams
 call :CleanupAppPresent "AppData\Roaming\Microsoft\Teams" "AppData\Local\Packages\MSTeams_8wekyb3d8bbwe"
@@ -6454,13 +6429,12 @@ call :PrepareApplicationForCleanup "ms-teams.exe" "Microsoft Teams"
 set "TeamsPrepareRC=!ERRORLEVEL!"
 
 call :LOG Cleaning Microsoft Teams disposable cache locations for all users...
-:: Microsoft Teams Classic disposable cache locations.
-:: IndexedDB and Local Storage are intentionally preserved because they may
-:: contain authentication, application state, or other non-cache data.
-::
-:: New Microsoft Teams documented cache location:
-:: AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams
-:: The surrounding MSTeams package-data directory is intentionally preserved.
+REM   Microsoft Teams Classic disposable cache locations.
+REM   IndexedDB and Local Storage are intentionally preserved because they may
+REM   contain authentication, application state, or other non-cache data.
+REM   New Microsoft Teams documented cache location:
+REM   AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams
+REM   The surrounding MSTeams package-data directory is intentionally preserved.
 for /d %%u in ("%SystemDrive%\Users\*") do (
     if exist "%%u\AppData\Roaming\Microsoft\Teams\Service Worker\CacheStorage\" (
         DEL /S /Q /F "%%u\AppData\Roaming\Microsoft\Teams\Service Worker\CacheStorage\*" >nul 2>&1
@@ -6540,13 +6514,9 @@ endlocal
 
 ECHO Cleaning system OneDrive temporary files
 	DEL /Q /S /F "%SystemRoot%\Temp\OneDrive*.*" >nul 2>&1
-:: Preserve broad OneDrive machine-data directories.
-:: Do not delete all content under ProgramData or the system profiles.
-	::DEL /Q /S /F "%ProgramData%\Microsoft OneDrive\*.*" >nul 2>&1
-	::DEL /Q /S /F "%SystemRoot%\SysWOW64\config\systemprofile\AppData\Local\Microsoft\OneDrive\*.*" >nul 2>&1
-	::DEL /Q /S /F "%SystemRoot%\System32\config\systemprofile\AppData\Local\Microsoft\OneDrive\*.*" >nul 2>&1
 
-:: Restrict system-profile cleanup to specifically identified cache locations.
+
+REM   Restrict system-profile cleanup to specifically identified cache locations.
 	DEL /Q /S /F "%SystemRoot%\System32\config\systemprofile\AppData\Local\Microsoft\OneDrive\Cache\qmlcache\*.*" >nul 2>&1
 	DEL /Q /S /F "%SystemRoot%\SysWOW64\config\systemprofile\AppData\Local\Microsoft\OneDrive\Cache\qmlcache\*.*" >nul 2>&1
 
@@ -6560,18 +6530,15 @@ if "!FileCoAuthPrepareRC!"=="3" (
 
 :OneDriveCacheDone
 call :LOG Microsoft application and synchronization cache cleanup completed.
-set "TBOK_CLEAN_OFFICE_CACHE="
 
 ECHO DONE - Remember to reopen Microsoft Teams, Outlook, and OneDrive as needed.
 goto :TheRecycleBinIsNotAfolder
 
 
 :OfficeFilesDecisionComplete
-set "TBOK_CLEAN_OFFICE_CACHE="
 call :LOG Microsoft application and synchronization cache cleanup was skipped.
 
 :TheRecycleBinIsNotAfolder
-set "TBOK_CLEAN_RECYCLEBIN=0"
 
 if defined TBOK_NONINTERACTIVE (
     call :LOG Noninteractive cleanup: Recycle Bin contents will be preserved.
@@ -6584,7 +6551,6 @@ IF ERRORLEVEL 2 (
     call :LOG Recycle Bin cleanup was declined.
     goto :iTunesANDiOSbackups
 )
-set "TBOK_CLEAN_RECYCLEBIN=1"
 call :LOG Emptying the Recycle Bin by explicit user request...
 set "TBOK_RECYCLE_RESULT=%TEMP%\TBOK-RecycleBin-%RANDOM%-%RANDOM%.txt"
 
@@ -6660,9 +6626,9 @@ IF ERRORLEVEL 1 GOTO :iOSbackups
 	)
 
 :WindowsSearchreset
-:: Windows Search index reset is never performed during noninteractive cleanup.
-:: Interactive cleanup measures the existing Search database first and requires
-:: explicit user approval before deleting it.
+REM   Windows Search index reset is never performed during noninteractive cleanup.
+REM   Interactive cleanup measures the existing Search database first and requires
+REM   explicit user approval before deleting it.
 
 if defined TBOK_NONINTERACTIVE (
     call :LOG Skipping Windows Search reset for noninteractive sessions.
@@ -6674,7 +6640,6 @@ set "TBOK_SEARCH_DATA_BYTES="
 set "TBOK_SEARCH_DATA_MB="
 set "TBOK_SEARCH_DATA_GB="
 set "TBOK_SEARCH_DATA_FILES="
-set "TBOK_SEARCH_RESET_APPROVED=0"
 
 
 echo ================================================================
@@ -6757,15 +6722,14 @@ if not "!TBOK_SEARCH_CHOICE!"=="1" (
     goto :WindowsSearchResetComplete
 )
 
-set "TBOK_SEARCH_RESET_APPROVED=1"
 call :LOG Windows Search database reset was explicitly approved by the user.
 call :LOG Preparing Windows Search for index reset...
 
 echo.
 echo Resetting Windows Search database...
 
-:: Preserve the existing configured startup mode rather than assuming
-:: delayed-auto is always the correct pre-cleanup state.
+REM   Preserve the existing configured startup mode rather than assuming
+REM   delayed-auto is always the correct pre-cleanup state.
 set "TBOK_SEARCH_STARTMODE="
 set "TBOK_SEARCH_WAS_RUNNING=0"
 
@@ -6814,7 +6778,7 @@ if not "!TBOK_SEARCH_STOPPED!"=="1" (
     goto :WindowsSearchRestoreService
 )
 
-:: Mark the index for initialization on the next Search startup.
+REM   Mark the index for initialization on the next Search startup.
 call :CaptureRegistryState "HKLM\SOFTWARE\Microsoft\Windows Search" "SetupCompletedSuccessfully" "VALUE"
 if errorlevel 1 (call :LOG ERROR: Original Windows Search state capture failed.&exit /b 1)
 "%SystemRoot%\System32\reg.exe" ADD "HKLM\SOFTWARE\Microsoft\Windows Search" /v SetupCompletedSuccessfully /t REG_DWORD /d 0 /f /reg:64 >nul 2>>"!LOGFILE!"
@@ -6840,7 +6804,7 @@ if not "!TBOK_SEARCH_DELETE_RC!"=="0" (
 
 :WindowsSearchRestoreService
 
-:: Restore the service's original startup configuration.
+REM   Restore the service's original startup configuration.
 if /I "!TBOK_SEARCH_STARTMODE!"=="Auto" (
     "%SystemRoot%\System32\sc.exe" config WSearch start= auto >nul 2>&1
 ) else if /I "!TBOK_SEARCH_STARTMODE!"=="Manual" (
@@ -6867,7 +6831,6 @@ set "TBOK_SEARCH_DATA_BYTES="
 set "TBOK_SEARCH_DATA_MB="
 set "TBOK_SEARCH_DATA_GB="
 set "TBOK_SEARCH_DATA_FILES="
-set "TBOK_SEARCH_RESET_APPROVED="
 set "TBOK_SEARCH_CHOICE="
 set "TBOK_SEARCH_STARTMODE="
 set "TBOK_SEARCH_WAS_RUNNING="
@@ -6923,9 +6886,6 @@ for /d %%U in ("%SystemDrive%\Users\*") do (
                 del /q /s /f "%%~fP\Code Cache\wasm\*" >nul 2>&1
                 del /q /s /f "%%~fP\GPUCache\*" >nul 2>&1
                 del /Q /S /F "%%~fP\DawnCache\*.*" >nul 2>&1
-                REM Preserve Service Worker cache and script storage. These may support installed web applications and extension-adjacent content.
-                REM del /q /s /f "%%~fP\Service Worker\CacheStorage\*" >nul 2>&1
-                REM del /q /s /f "%%~fP\Service Worker\ScriptCache\*" >nul 2>&1
             )
         )
         del /q /s /f "!ChromeDataDir!\System Profile\Cache\Cache_Data\*" >nul 2>&1
@@ -6933,9 +6893,6 @@ for /d %%U in ("%SystemDrive%\Users\*") do (
         del /q /s /f "!ChromeDataDir!\System Profile\Code Cache\wasm\*" >nul 2>&1
         del /q /s /f "!ChromeDataDir!\GrShaderCache\*" >nul 2>&1
         del /q /s /f "!ChromeDataDir!\ShaderCache\*" >nul 2>&1
-        REM  Preserve Chrome extension and component CRX caches.
-        REM del /q /s /f "!ChromeDataDir!\extensions_crx_cache\*" >nul 2>&1
-        REM del /q /s /f "!ChromeDataDir!\component_crx_cache\*" >nul 2>&1
         if exist "!ChromeDataDir!\Crashpad\reports\" (
             del /q /s /f "!ChromeDataDir!\Crashpad\reports\*" >nul 2>&1
         )
@@ -6970,13 +6927,6 @@ call :PrepareApplicationForCleanup "msedge.exe" "Microsoft Edge"
 set "EdgePrepareRC=!ERRORLEVEL!"
 
 call :LOG Cleaning Microsoft Edge cache for all users and profiles...
-:: Preserve Service Worker cache and script storage.
-:: These may support installed web applications and extension-adjacent content.
-::del /q /s /f "%%~fP\Service Worker\CacheStorage\*" >nul 2>&1
-::del /q /s /f "%%~fP\Service Worker\ScriptCache\*" >nul 2>&1
-:: Preserve Edge extension and component CRX caches.
-::del /q /s /f "!EdgeDataDir!\extensions_crx_cache\*" >nul 2>&1
-::del /q /s /f "!EdgeDataDir!\component_crx_cache\*" >nul 2>&1
 setlocal EnableExtensions EnableDelayedExpansion
 
 for /d %%U in ("%SystemDrive%\Users\*") do (
@@ -7067,7 +7017,6 @@ if "!FirefoxPrepareRC!"=="3" (
 call :LOG Mozilla Firefox cache cleanup completed.
 
 :GPUShaderCache
-set "TBOK_CLEAN_GPU_CACHE=0"
 
 if defined TBOK_NONINTERACTIVE (
     call :LOG Noninteractive cleanup: GPU and DirectX shader caches will be preserved.
@@ -7081,7 +7030,7 @@ ECHO This optional cleanup includes:
 ECHO   - NVIDIA DirectX, OpenGL, and driver shader caches
 ECHO   - AMD DirectX, OpenGL, and Vulkan shader caches
 ECHO   - Intel shader caches
-ECHO   - Windows DirectX shader cache through Disk Cleanup
+ECHO   - Windows DirectX shader cache
 ECHO.
 ECHO WARNING: Shader caches improve game and application loading performance.
 ECHO Clearing them may cause temporary stuttering or longer loading times
@@ -7095,7 +7044,6 @@ IF ERRORLEVEL 2 (
     goto :GPUShaderCacheDecisionComplete
 )
 
-set "TBOK_CLEAN_GPU_CACHE=1"
 call :LOG GPU and DirectX shader cache cleanup was explicitly approved.
 
 
@@ -7140,102 +7088,92 @@ goto :CLEANMGR
 :CLEANMGR
     ECHO Maximizing Disk Cleanup registry settings for all safe to delete content
 
-:: Set all the CLEANMGR registry entries for Group #69 -have a sense of humor!
+REM   Set all the CLEANMGR registry entries for Group #69 -have a sense of humor!
     SET "_Group_No=StateFlags0069"
     SET "_RootKey=HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches"
 
-:: Temporary Setup Files
+REM   Temporary Setup Files
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Active Setup Temp Folders" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Catalog Files for the Content Indexer (deletes all files in the folder c:\catalog.wci)
+REM   Catalog Files for the Content Indexer (deletes all files in the folder c:\catalog.wci)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Content Indexer Cleaner" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Diagnostic data viewer database files (Windows app that sends data to Microsoft)
+REM   Diagnostic data viewer database files (Windows app that sends data to Microsoft)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Diagnostic Data Viewer database Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Downloaded Program Files (ActiveX controls and Java applets downloaded from the Internet)
+REM   Downloaded Program Files (ActiveX controls and Java applets downloaded from the Internet)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Downloaded Program Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Language resources Files (unused languages and keyboard layouts)
+REM   Language resources Files (unused languages and keyboard layouts)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Language Pack" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Offline Files (Web pages)
+REM   Offline Files (Web pages)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Offline Pages Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Old ChkDsk Files
+REM   Old ChkDsk Files
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Old ChkDsk Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Retail Demo
+REM   Retail Demo
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\RetailDemo Offline Content" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Update package Backup Files (old versions)
+REM   Update package Backup Files (old versions)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\ServicePack Cleanup" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Setup Log files (software install logs)
+REM   Setup Log files (software install logs)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Setup Log Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Windows Update Cleanup (old system files not migrated during a Windows Upgrade)
+REM   Windows Update Cleanup (old system files not migrated during a Windows Upgrade)
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Update Cleanup" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-:: Windows Defender Antivirus
+REM   Windows Defender Antivirus
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Windows Defender" /v %_Group_No% /d 2 /t REG_DWORD /f /reg:64	>nul 2>&1
 
-:: Windows Upgrade log files
+REM   Windows Upgrade log files
     "%SystemRoot%\System32\reg.exe" ADD "%_RootKey%\Windows Upgrade Log Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
 
-::Entries replaced with manual routines
+REM  Entries replaced with manual routines
 
 
-:: Temporary Files (%Windir%\Temp and %Windir%\Logs)
+REM   Temporary Files (%Windir%\Temp and %Windir%\Logs)
     REM REG ADD "%_RootKey%\Temporary Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\Temporary Files" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: Branch Cache (WAN bandwidth optimization)
+REM   Branch Cache (WAN bandwidth optimization)
     REM REG ADD "%_RootKey%\BranchCache" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\BranchCache" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: Thumbnails (Explorer will recreate thumbnails as each folder is viewed.) already replaced as a manual routine
+REM   Thumbnails (Explorer will recreate thumbnails as each folder is viewed.) already replaced as a manual routine
     REM REG ADD "%_RootKey%\Thumbnail Cache" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\Thumbnail Cache" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: Delivery Optimization Files (service to share bandwidth for uploading Windows updates) -Already replaced with manual routine
+REM   Delivery Optimization Files (service to share bandwidth for uploading Windows updates) -Already replaced with manual routine
     REM REG ADD "%_RootKey%\Delivery Optimization Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\Delivery Optimization Files" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: Recycle Bin cleanup follows the user's explicit BeardSweeper choice.Redundant -Already replaced with manual routine
-    ::if "!TBOK_CLEAN_RECYCLEBIN!"=="1" (
-        REM REG ADD "%_RootKey%\Recycle Bin" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64 >nul 2>&1
-    ::) else (
+REM   Recycle Bin -Already replaced with manual routine
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\Recycle Bin" /v %_Group_No% /f /reg:64 >nul 2>&1
-::)
 
-:: Temporary Internet Files -Already replaced with manual routine
+REM   Temporary Internet Files -Already replaced with manual routine
     REM REG ADD "%_RootKey%\Internet Cache Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\Internet Cache Files" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: Windows error reports and feedback diagnostics -Already processed manually by manual routine
+REM   Windows error reports and feedback diagnostics -Already processed manually by manual routine
     REM REG ADD "%_RootKey%\Windows Error Reporting Files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64 	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\Windows Error Reporting Files" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: System Error memory dump files (These can be very large if the system has crashed) -Already replaced with manual routine
+REM   System Error memory dump files (These can be very large if the system has crashed) -Already replaced with manual routine
     REM REG ADD "%_RootKey%\System error memory dump files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\System error memory dump files" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: System Error minidump files (smaller memory crash dumps) -Already replaced with manual routine
+REM   System Error minidump files (smaller memory crash dumps) -Already replaced with manual routine
     REM REG ADD "%_RootKey%\System error minidump files" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64	>nul 2>&1
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\System error minidump files" /v %_Group_No% /f /reg:64 >nul 2>&1
 
-:: Windows DirectX shader cache follows the user's GPU cache decision.
-    ::if "!TBOK_CLEAN_GPU_CACHE!"=="1" (
-        REM REG ADD "%_RootKey%\D3D Shader Cache" /v %_Group_No% /t REG_DWORD /d 00000002 /f /reg:64 >nul 2>&1
-        ::call :LOG Windows DirectX shader cache was selected for Disk Cleanup.
-    ::) else (
+REM   Windows DirectX shader cache -Already replaced with manual GPU shader cache routine
     "%SystemRoot%\System32\reg.exe" DELETE "%_RootKey%\D3D Shader Cache" /v %_Group_No% /f /reg:64 >nul 2>&1
-        ::call :LOG Windows DirectX shader cache was excluded from Disk Cleanup.
-::)
 
 call :LOG Disk Cleanup registry settings completed.
-call :LOG Running Windows Disk Cleanup. This can take a while.
+call :Status "      Running Windows Disk Cleanup. This can take up to 30 minutes..."
 call :LOG CleanMgr timeout is 30 minutes.
 
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$p=Start-Process -FilePath cleanmgr.exe -ArgumentList '/sagerun:69' -PassThru;try{Wait-Process -Id $p.Id -Timeout 1800 -ErrorAction Stop;exit 0}catch{if(-not $p.HasExited){Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue};exit 2}" >nul 2>&1
@@ -7246,12 +7184,12 @@ if "!CleanMgrRC!"=="0" (
     call :LOG Disk Cleanup completed successfully.
 ) else if "!CleanMgrRC!"=="2" (
     call :LOG WARNING: Disk Cleanup exceeded the 30 minute timeout.
-    call :LOG WARNING: CleanMgr was terminated and processing will continue.
+    call :LOG WARNING: CleanMgr was terminated and processing will continue. This is a warning only and does not fail the cleanup run.
 ) else (
     call :LOG WARNING: Disk Cleanup returned exit code !CleanMgrRC!.
 )
 
-call :LOG Cleaning superseded Windows component-store versions.
+call :Status "      Cleaning superseded Windows component-store versions. This can take several minutes..."
 
 set "TBOK_DISM_OUTPUT=%TEMP%\TBOK-DISM-%RANDOM%-%RANDOM%.out"
 set "TBOK_DISM_ERROR=%TEMP%\TBOK-DISM-%RANDOM%-%RANDOM%.err"
@@ -7274,9 +7212,9 @@ if "!ComponentCleanupRC!"=="2" (
 
 set "_Group_No="
 set "_RootKey="
-set "TBOK_CLEAN_GPU_CACHE="
 
-if not "!CleanMgrRC!"=="0" (
+REM A Disk Cleanup timeout - exit code 2 - is a warning only and does not fail the cleanup run.
+if not "!CleanMgrRC!"=="0" if not "!CleanMgrRC!"=="2" (
     set "TBOK_BEARDSWEEPER_FAILED=1"
 )
 if not "!ComponentCleanupRC!"=="0" (
@@ -7325,21 +7263,21 @@ IF ERRORLEVEL 1 GOTO :oldwindowsinstalls
 call :LOG Removal of old Windows installations will proceed
 
 :Windows.old
-::The obvious Windows.old folder that is visible
+REM  The obvious Windows.old folder that is visible
 	IF exist "%systemDrive%\Windows.old" (
 	takeown /F "%systemDrive%\Windows.old" /A /R /D Y >nul 2>&1
 	icacls "%systemdrive%\Windows.old" /grant *S-1-5-32-544:F /T /C /Q >nul 2>&1
 	RD /s /q "%systemdrive%\Windows.old" >nul 2>&1
 	) else goto windowsbt
 :Windowsbt
-::$Windows.~BT hidden folder
+REM  $Windows.~BT hidden folder
 	IF exist "%systemDrive%\$Windows.~BT" (
 	takeown /F "%systemDrive%\$Windows.~BT" /A /R /D Y >nul 2>&1
 	icacls "%systemdrive%\$Windows.~BT\*.*" /T /grant *S-1-5-32-544:F /C /Q >nul 2>&1
 	RD /s /q "%systemDrive%\$Windows.~BT" >nul 2>&1
 	) else goto Windowsws
 :Windowsws
-::$Windows.~WS hidden folder
+REM  $Windows.~WS hidden folder
 IF exist "%systemdrive%\$Windows.~WS" (
 	takeown /F "%systemDrive%\$Windows.~WS" /A /R /D Y >nul 2>&1
 	icacls "%systemdrive%\$Windows.~WS\*.*" /T /grant *S-1-5-32-544:F /C /Q >nul 2>&1
@@ -7349,10 +7287,10 @@ IF exist "%systemdrive%\$Windows.~WS" (
 	)
 
 :removeRestorePoints
-:: Commented out because this action can trigger antivirus products, if you want to include this, remove the "::"
-::vssadmin delete shadows /all >nul 2>&1
-::Remove the "::" if you want the system to create a new restore point.
-::wmic.exe /Namespace:\\root\default Path SystemRestore Call CreateRestorePoint "AfterDiskCleanup", 100, 7 >nul 2>&1
+REM   Commented out because this action can trigger antivirus products, if you want to include this, remove the "REM  "
+REM  vssadmin delete shadows /all >nul 2>&1
+REM  Remove the "REM  " if you want the system to create a new restore point.
+REM  wmic.exe /Namespace:\\root\default Path SystemRestore Call CreateRestorePoint "AfterDiskCleanup", 100, 7 >nul 2>&1
 
 :BeardsweeperEND
 call :LOG *********************************************************************
@@ -7480,8 +7418,6 @@ if "!TBOK_BEARDSWEEPER_FAILED!"=="1" (
     exit /b 1
 )
 
-if defined TBOK_CLEANUP_PROFILE_INVENTORY if exist "!TBOK_CLEANUP_PROFILE_INVENTORY!" del /q "!TBOK_CLEANUP_PROFILE_INVENTORY!" >nul 2>&1
-set "TBOK_CLEANUP_PROFILE_INVENTORY="
 call :LOG BeardSweeper cleanup completed successfully.
 set "TBOK_BEARDSWEEPER_FAILED="
 exit /b 0
@@ -8086,29 +8022,6 @@ endlocal & exit /b %TBOK_EXIT_RC%
 ::TBOK-REMOTE-PS::    Write-Host ('Verified staged script: '+$remoteFile.Length+' bytes; SHA-256 '+$remoteFile.Hash)
 ::TBOK-REMOTE-PS::    Write-Host ('Starting remote operations: ' + ($remoteArguments -join ' '))
 ::TBOK-REMOTE-PS::
-::TBOK-REMOTE-PS::    $remoteExitCode = Invoke-Command -Session $session -ScriptBlock {
-::TBOK-REMOTE-PS::        param(
-::TBOK-REMOTE-PS::            $WorkingDirectory,
-::TBOK-REMOTE-PS::            $RemoteBatch,
-::TBOK-REMOTE-PS::            [string[]]$Arguments
-::TBOK-REMOTE-PS::        )
-::TBOK-REMOTE-PS::
-::TBOK-REMOTE-PS::        $argumentLine = $Arguments -join ' '
-::TBOK-REMOTE-PS::        $commandLine = '/d /c ""{0}" {1}"' -f $RemoteBatch, $argumentLine
-::TBOK-REMOTE-PS::        $env:TBOK_SKIP_AUTO_UPDATE = '1'
-::TBOK-REMOTE-PS::
-::TBOK-REMOTE-PS::        $process = Start-Process `
-::TBOK-REMOTE-PS::            -FilePath $env:ComSpec `
-::TBOK-REMOTE-PS::            -ArgumentList $commandLine `
-::TBOK-REMOTE-PS::            -WorkingDirectory $WorkingDirectory `
-::TBOK-REMOTE-PS::            -NoNewWindow `
-::TBOK-REMOTE-PS::            -Wait `
-::TBOK-REMOTE-PS::            -PassThru
-::TBOK-REMOTE-PS::
-::TBOK-REMOTE-PS::        return [int]$process.ExitCode
-::TBOK-REMOTE-PS::    } -ArgumentList $remoteDirectory, $remoteBatchPath, $remoteArguments
-::TBOK-REMOTE-PS::
-::TBOK-REMOTE-PS::    Write-Host "Remote TBOK exit code: $remoteExitCode"
 ::TBOK-REMOTE-PS::    $failureStage='ExecuteTarget'
 ::TBOK-REMOTE-PS::    $exitResult = @(
 ::TBOK-REMOTE-PS::        Invoke-Command -Session $session -ScriptBlock {
@@ -8451,9 +8364,66 @@ endlocal & exit /b %TBOK_EXIT_RC%
 ::TBOK-POWERMODE-PS:: }
 ::TBOK-POWERMODE-PS:: default{Write-Output ('ERROR: Unknown power-mode action '+$env:TBOK_PM_MODE);$global:LASTEXITCODE=2}
 ::TBOK-POWERMODE-PS::}
+::TBOK-UPDATE-PS::$ErrorActionPreference='Stop'
+::TBOK-UPDATE-PS::$global:LASTEXITCODE=0
+::TBOK-UPDATE-PS::$repo=[string]$env:TBOK_UPD_REPO
+::TBOK-UPDATE-PS::$assetName=[string]$env:TBOK_UPD_ASSET
+::TBOK-UPDATE-PS::$out=[string]$env:TBOK_UPD_OUT
+::TBOK-UPDATE-PS::$lines=New-Object 'System.Collections.Generic.List[string]'
+::TBOK-UPDATE-PS::function Clean([object]$v,[bool]$path){if($null -eq $v){return ''};$p=if($path){'[&|<>^%!"\r\n]'}else{'[&|<>^%!"()\r\n]'};return ([regex]::Replace([string]$v,$p,' ')).Trim()}
+::TBOK-UPDATE-PS::function Say([string]$k,[object]$v){$lines.Add($k+'='+(Clean $v ($k -eq 'FILE')))}
+::TBOK-UPDATE-PS::function Ver([string]$t){$m=[regex]::Match($t.Trim(),'^[vV]?\.?(\d+)\.(\d+)\.(\d+)');if(-not $m.Success){return $null};return [version]($m.Groups[1].Value+'.'+$m.Groups[2].Value+'.'+$m.Groups[3].Value)}
+::TBOK-UPDATE-PS::try{
+::TBOK-UPDATE-PS:: [Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+::TBOK-UPDATE-PS:: $headers=@{'User-Agent'='TBOK-WinOptimizer';'Accept'='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28'}
+::TBOK-UPDATE-PS:: try{$rel=Invoke-RestMethod -Uri ('https://api.github.com/repos/'+$repo+'/releases/latest') -Headers $headers -TimeoutSec 15}
+::TBOK-UPDATE-PS:: catch{
+::TBOK-UPDATE-PS::  $code=0;try{$code=[int]$_.Exception.Response.StatusCode}catch{}
+::TBOK-UPDATE-PS::  if($code -eq 403 -or $code -eq 429){Say 'STATUS' 'ERROR';Say 'MESSAGE' 'GitHub rate limit reached. Try again in an hour.'}
+::TBOK-UPDATE-PS::  elseif($code -eq 404){Say 'STATUS' 'ERROR';Say 'MESSAGE' 'No published release was found.'}
+::TBOK-UPDATE-PS::  else{Say 'STATUS' 'ERROR';Say 'MESSAGE' ('GitHub could not be reached. Check the internet connection. '+$_.Exception.Message)}
+::TBOK-UPDATE-PS::  $global:LASTEXITCODE=1;return
+::TBOK-UPDATE-PS:: }
+::TBOK-UPDATE-PS:: if($rel.draft -or $rel.prerelease -or [string]$rel.tag_name -notmatch '^[vV]\.?\d+\.\d+\.\d+$'){Say 'STATUS' 'ERROR';Say 'MESSAGE' 'The latest GitHub release is not a stable vX.Y.Z release.';$global:LASTEXITCODE=1;return}
+::TBOK-UPDATE-PS:: $latest=Ver ([string]$rel.tag_name);$current=Ver ([string]$env:VERSION)
+::TBOK-UPDATE-PS:: if($null -eq $latest){Say 'STATUS' 'ERROR';Say 'MESSAGE' ('The release tag '+[string]$rel.tag_name+' is not a version number.');$global:LASTEXITCODE=1;return}
+::TBOK-UPDATE-PS:: Say 'LATEST' $latest.ToString();Say 'CURRENT' ([string]$env:VERSION)
+::TBOK-UPDATE-PS:: try{Say 'PUBLISHED' ([datetime]$rel.published_at).ToString('yyyy-MM-dd')}catch{Say 'PUBLISHED' 'unknown'}
+::TBOK-UPDATE-PS:: Say 'NOTES' ([string]$rel.html_url)
+::TBOK-UPDATE-PS:: if($null -eq $current){Say 'STATUS' 'ERROR';Say 'MESSAGE' 'The installed version string could not be read.';$global:LASTEXITCODE=1;return}
+::TBOK-UPDATE-PS:: if($latest -lt $current){Say 'STATUS' 'NEWER';$global:LASTEXITCODE=0;return}
+::TBOK-UPDATE-PS:: if($latest -eq $current){Say 'STATUS' 'CURRENT';$global:LASTEXITCODE=0;return}
+::TBOK-UPDATE-PS:: $asset=@($rel.assets|Where-Object{[string]$_.name -eq $assetName})
+::TBOK-UPDATE-PS:: if($asset.Count -ne 1){Say 'STATUS' 'ERROR';Say 'MESSAGE' ('The release must contain exactly one '+$assetName+' file.');$global:LASTEXITCODE=1;return}
+::TBOK-UPDATE-PS:: $a=$asset[0];$uri=[Uri]([string]$a.browser_download_url)
+::TBOK-UPDATE-PS:: $expectedPath='/'+$repo+'/releases/download/'+[string]$rel.tag_name+'/'+$assetName
+::TBOK-UPDATE-PS:: if($uri.Scheme -ne 'https' -or $uri.Host -ne 'github.com' -or $uri.AbsolutePath -ne $expectedPath){Say 'STATUS' 'ERROR';Say 'MESSAGE' 'The release file address did not match the official repository.';$global:LASTEXITCODE=1;return}
+::TBOK-UPDATE-PS:: if([string]$a.digest -notmatch '^sha256:([0-9a-fA-F]{64})$'){Say 'STATUS' 'ERROR';Say 'MESSAGE' 'The release file has no published SHA-256 digest, so it cannot be verified.';$global:LASTEXITCODE=1;return}
+::TBOK-UPDATE-PS:: $sha=$Matches[1].ToLowerInvariant()
+::TBOK-UPDATE-PS:: if($env:TBOK_UPD_MODE -ne 'DOWNLOAD'){Say 'STATUS' 'UPDATE';$global:LASTEXITCODE=0;return}
+::TBOK-UPDATE-PS:: if([string]$env:TBOK_UPD_EXPECT -ne $latest.ToString()){Say 'STATUS' 'ERROR';Say 'MESSAGE' 'The latest release changed during the check. Run the check again.';$global:LASTEXITCODE=1;return}
+::TBOK-UPDATE-PS:: $dir=[string]$env:TBOK_SCRIPT_DIR;$ext=[IO.Path]::GetExtension($assetName)
+::TBOK-UPDATE-PS:: $dest=Join-Path $dir ('TBOKwinOptimizerV'+$latest.ToString()+$ext)
+::TBOK-UPDATE-PS:: if(Test-Path -LiteralPath $dest){
+::TBOK-UPDATE-PS::  if((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant() -eq $sha){Say 'STATUS' 'DOWNLOADED';Say 'FILE' $dest;Say 'MESSAGE' 'This version was already downloaded and verified.';$global:LASTEXITCODE=0;return}
+::TBOK-UPDATE-PS::  Say 'STATUS' 'ERROR';Say 'MESSAGE' ('A different file named '+(Split-Path -Leaf $dest)+' already exists. Rename or remove it and try again.');$global:LASTEXITCODE=1;return
+::TBOK-UPDATE-PS:: }
+::TBOK-UPDATE-PS:: $tmp=Join-Path $env:TEMP ('TBOK-Download-'+[guid]::NewGuid().ToString('N')+$ext)
+::TBOK-UPDATE-PS:: try{
+::TBOK-UPDATE-PS::  Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $tmp -UseBasicParsing -TimeoutSec 60 -Headers @{'User-Agent'='TBOK-WinOptimizer'}
+::TBOK-UPDATE-PS::  if((Get-Item -LiteralPath $tmp).Length -ne [long]$a.size){throw 'The downloaded file size did not match the release.'}
+::TBOK-UPDATE-PS::  if((Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha){throw 'The downloaded file SHA-256 did not match the release digest.'}
+::TBOK-UPDATE-PS::  $text=[IO.File]::ReadAllText($tmp)
+::TBOK-UPDATE-PS::  if(-not $text.StartsWith(':: Requirements')){throw 'The downloaded file is not a TBOK script.'}
+::TBOK-UPDATE-PS::  if($text -notmatch ('(?m)^set "VERSION='+[regex]::Escape($latest.ToString())+'"\r?$')){throw 'The downloaded file version does not match the release tag.'}
+::TBOK-UPDATE-PS::  Move-Item -LiteralPath $tmp -Destination $dest
+::TBOK-UPDATE-PS::  Say 'STATUS' 'DOWNLOADED';Say 'FILE' $dest;Say 'SHA256' $sha;$global:LASTEXITCODE=0
+::TBOK-UPDATE-PS:: }finally{Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}
+::TBOK-UPDATE-PS::}catch{Say 'STATUS' 'ERROR';Say 'MESSAGE' $_.Exception.Message;$global:LASTEXITCODE=1}
+::TBOK-UPDATE-PS::finally{try{[IO.File]::WriteAllLines($out,$lines.ToArray(),[Text.Encoding]::ASCII)}catch{}}
 
 :SYSTEMTWEAKS
-REM Fix9: original values captured from here on belong to Undo Optimize.
+REM  Original values captured from here on belong to Undo Optimize.
 set "TBOK_CAPTURE_OP=OPTIMIZE"
 call :ResolveSettingGates
 call :Status "[01/17] Preparing system optimization..."
@@ -8480,7 +8450,7 @@ call :LOG Detected:
     "    $system | Select-Object Vendor,Name,IdentifyingNumber | Format-List;" ^
     "}" >>"%LOGFILE%" 2>&1
 
-::get installed memory total variable
+REM  get installed memory total variable
 set "InstalledMemoryRC=0"
 if not defined TBOK_MEMORY_MB (
 set "InstalledMemoryRC=1"
@@ -8563,15 +8533,15 @@ call :LOG **********************************************************
 call :Status "[04/17] Applying chassis-aware hibernation policy..."
 call :LOG Setting Hibernation Mode based on PC chassis type
 call :LOG Should be disabled for desktops-especially with SSD or NVME
-::	Reasons to leave Hibernation/Fast Startup/Hybrid Shutdown disabled on desktops...
-::	1. Most modern PC's come with an SSD or m2 NVME drive and fast startup is not required
-::     it was made to improve performance for systems with slower spinning disks
-::	2. Hybrid shutdown/hibernation/fast startup often causes Windows Updates to NOT install properly.
-::	3. "system up time" timer in task manager keeps running with this enabled.
-::	4. Software with poor memory management design can cause excess ram usage
-::	Only Reason to enable it is on a laptop:
-::	Only good thing from Hibernate/Fast Startup is if your Laptop/Tablet battery reaches critical while in sleep/standby mode...
-::	your open files are saved because the laptop will wake and save data in ram to hibernation file, then shutdown.
+REM  	Reasons to leave Hibernation/Fast Startup/Hybrid Shutdown disabled on desktops...
+REM  	1. Most modern PC's come with an SSD or m2 NVME drive and fast startup is not required
+REM       it was made to improve performance for systems with slower spinning disks
+REM  	2. Hybrid shutdown/hibernation/fast startup often causes Windows Updates to NOT install properly.
+REM  	3. "system up time" timer in task manager keeps running with this enabled.
+REM  	4. Software with poor memory management design can cause excess ram usage
+REM  	Only Reason to enable it is on a laptop:
+REM  	Only good thing from Hibernate/Fast Startup is if your Laptop/Tablet battery reaches critical while in sleep/standby mode...
+REM  	your open files are saved because the laptop will wake and save data in ram to hibernation file, then shutdown.
 
 :detectchassis
 call :LOG Detected chassis category: !CHASSISTYPE!
@@ -8587,7 +8557,6 @@ if /I "!TBOK_HIBERNATION_POLICY!"=="Enabled" (
 goto f8startup
 
 :F8startup
-set "TBOK_F8_STAGE_ORIGINAL_CD="
 pushd "%SystemRoot%\System32" >nul 2>&1
 set "TBOK_F8_STAGE_PUSHD_RC=!ERRORLEVEL!"
 if not "!TBOK_F8_STAGE_PUSHD_RC!"=="0" (
@@ -8605,7 +8574,6 @@ REM This is optional to enable but a good default to Restore
 REM Microsoft wants you to power cycle your PC 2 times before giving you boot options - waste of time
 REM If you have bitlocker enabled - using F8 will prompt you for the recovery key if you use the legacy boot menu - be aware
     set "TBOK_F8_REPORT=%TEMP%\TBOK-F8-%COMPUTERNAME%-%RANDOM%-%RANDOM%.txt"
-REM The outer F8 stage already established System32. No nested PUSHD is needed.
     if exist "%SystemRoot%\System32\bcdedit.exe" (
         "%SystemRoot%\System32\bcdedit.exe" /set "{default}" bootmenupolicy legacy >"!TBOK_F8_REPORT!" 2>&1
         set "TBOK_F8_BCDEDIT_RC=!ERRORLEVEL!"
@@ -8622,14 +8590,12 @@ REM The outer F8 stage already established System32. No nested PUSHD is needed.
     )
     if exist "!TBOK_F8_REPORT!" del /q "!TBOK_F8_REPORT!" >nul 2>&1
     set "TBOK_F8_REPORT="
-    set "TBOK_F8_PUSHD_RC="
     set "TBOK_F8_BCDEDIT_RC="
 )
 
 :F8StartupComplete
 if "!TBOK_F8_STAGE_PUSHD_RC!"=="0" popd >nul 2>&1
 set "TBOK_F8_STAGE_PUSHD_RC="
-set "TBOK_F8_STAGE_ORIGINAL_CD="
 :virtualmemory
 call :DiscoverPagefileState
 call :Status "[06/17] Reviewing virtual-memory configuration..."
@@ -8674,7 +8640,7 @@ if not defined PageFileMaximumMB (
 
 call :LOG Target page-file sizes: Initial=!PageFileInitialMB! MB; Maximum=!PageFileMaximumMB! MB
 
-  :: Reuse the consolidated page-file discovery result to avoid repeated CIM process launches.
+  REM   Reuse the consolidated page-file discovery result to avoid repeated CIM process launches.
   set "PageFileAutomatic=!TBOK_PAGEFILE_AUTO!"
   set "PageFileSettingCount=!TBOK_PAGEFILE_SET_COUNT!"
   set "PageFileActiveCount=!TBOK_PAGEFILE_USE_COUNT!"
@@ -8705,7 +8671,7 @@ if not defined PageFileFreeMB (
     goto :SERVICES
 )
 
-:: Only the additional growth requires new free space.
+REM   Only the additional growth requires new free space.
 set /a "PageFileGrowthMB=PageFileMaximumMB-PageFileCurrentMaximumMB"
 
 if !PageFileGrowthMB! LSS 0 set "PageFileGrowthMB=0"
@@ -8725,7 +8691,7 @@ if !PageFileFreeMB! LSS !PageFileRequiredMB! (
     goto :SERVICES
 )
 
-:: Export simple values for the short configuration commands.
+REM   Export simple values for the short configuration commands.
 set "TBOK_PAGEFILE_INITIAL=!PageFileInitialMB!"
 set "TBOK_PAGEFILE_MAXIMUM=!PageFileMaximumMB!"
 
@@ -8767,14 +8733,14 @@ if "!PageFileRC!"=="0" (
 
 :SERVICES
 call :Status "[07/17] Applying service startup policy..."
-::Configure Windows system services to an optimized state
+REM  Configure Windows system services to an optimized state
 :svcHostThresholdStart
 call :LOG Attempting to set Modern SvHost split process grouping behaviour according to currently installed RAM
 call :LOG This changes the svhost process grouping to slightly reduce RAM overhead by encouraging grouping
 call :LOG Microsoft documents that systems above the applicable threshold separate eligible services
 call :LOG Microsoft also notes that some services remain grouped regardless
 call :LOG The threshold is capped at 4294967295 KB, the largest DWORD value, which covers about 4 TB of RAM
-::Grouping reduces the number of svchost.exe processes; the same services still run
+REM  Grouping reduces the number of svchost.exe processes; the same services still run
 set "MemoryKB=!TBOK_MEMORY_KB!"
 set "SvcHostThresholdKB="
 if not defined MemoryKB (
@@ -8805,8 +8771,6 @@ call :LOG **********************************************************
 
 call :DetectEnterpriseSKU
 call :LOG Disabling services that are not used or should be disabled
-::deprecated means service not in current versions of windows 10 or 11pro-ent-ltsc
-::deprecated call :SetServiceStartup AJRouter disabled
 call :SetServiceStartup AppVClient disabled
 call :SetServiceStartup NetTcpPortSharing disabled
 call :SetServiceStartup DialogBlockingService disabled
@@ -8821,9 +8785,9 @@ call :SetServiceStartup UevAgentService disabled
 call :LOG NOTICE: ssh-agent startup is left unchanged to preserve SSH key and developer workflows.
 
 call :LOG Applying the resolved SysMain service policy
-:: All resolved RAM and storage profiles require SysMain Automatic.
-:: ConfigureMemoryFeatures has already ensured SysMain is Running before
-:: applying the MMAgent Memory Compression and Page Combining settings.
+REM   All resolved RAM and storage profiles require SysMain Automatic.
+REM   ConfigureMemoryFeatures has already ensured SysMain is Running before
+REM   applying the MMAgent Memory Compression and Page Combining settings.
 call :LOG Installed RAM: !TBOK_MEMORY_MB! MB
 call :LOG Storage profile: !TBOK_DRIVETYPE!
 call :LOG Low-memory policy: !TBOK_LOW_MEMORY_POLICY!
@@ -8992,52 +8956,7 @@ call :SetServiceStartup XblAuthManager demand
 call :SetServiceStartup XblGameSave demand
 call :SetServiceStartup XboxGipSvc demand
 call :SetServiceStartup XboxNetApiSvc demand
-::protectedCOREservice call :SetServiceStartup AppIDSvc demand
-::ignored call :SetServiceStartup BcastDVRUserService_* demand
-::ignored call :SetServiceStartup BluetoothUserService_* demand
-::deprecated call :SetServiceStartup 'Browser' demand
-::ignored call :SetServiceStartup CaptureService_* demand
-::ignored call :SetServiceStartup cbdhsvc_* demand
-::deprecated call :SetServiceStartup CDPSvc demand
-::protectedCOREservice call :SetServiceStartup ClipSVC demand
-::ignored call :SetServiceStartup ConsentUxUserSvc_* demand
-::ignored call :SetServiceStartup CredentialEnrollmentManagerUserSvc_* demand
-::ignored call :SetServiceStartup DeviceAssociationBroker_* demand
-::ignored call :SetServiceStartup DevicePickerUserSvc_* demand
-::ignored call :SetServiceStartup DevicesFlowUserSvc_* demand
-::protectedCOREservice call :SetServiceStartup DoSvc demand
-::protectedCOREservice call :SetServiceStartup embeddedmode demand
-::protectedCOREservice call :SetServiceStartup EntAppSvc demand
-::deprecated call :SetServiceStartup  HomeGroupListener demand
-::deprecated call :SetServiceStartup  HomeGroupProvider demand
-::omitforEnterprise IPsec and VPN call :SetServiceStartup IKEEXT demand
-::ignored call :SetServiceStartup InstallService demand
-::ignored call :SetServiceStartup LicenseManager demand
-::ignored call :SetServiceStartup MessagingService_* demand
-::protectedCOREservice call :SetServiceStartup msiserver demand
-::ignored call :SetServiceStartup NPSMSvc_* demand
-::protectedCOREservice call :SetServiceStartup NgcCtnrSvc demand
-::protectedCOREservice call :SetServiceStartup NgcSvc demand
-::omitforENTERPRISE call :SetServiceStartup NlaSvc demand
-::omitforENTERPRISE call :SetServiceStartup netprofm demand
-::ignored call :SetServiceStartup P9RdrService_* demand
-::ignored call :SetServiceStartup PenService_* demand
-::ignored call :SetServiceStartup PimIndexMaintenanceSvc_* demand
-::ignored call :SetServiceStartup PrintWorkflowUserSvc_* demand
-::omitforENTERPRISE RDP call :SetServiceStartup SessionEnv demand
-::protectedCOREservice call :SetServiceStartup TimeBrokerSvc demand
-::omitforENTERPRISE call :SetServiceStartup TokenBroker demand
-::ignored call :SetServiceStartup UdkUserSvc_* demand
-::omitforENTERPRISE RDP call :SetServiceStartup UmRdpService demand
-::ignored call :SetServiceStartup UnistoreSvc_* demand
-::ignored call :SetServiceStartup UserDataSvc_* demand
-::omitforENTERPRISE call :SetServiceStartup UsoSvc demand
-::omitforENTERPRISE RDP call :SetServiceStartup vmicrdv demand
-::protectedCOREservice call :SetServiceStartup WdNisSvc demand
-::protectedCOREservice call :SetServiceStartup WinHttpAutoProxySvc demand
-::omitforENTERPRISE call :SetServiceStartup WinRM demand
-::omitforENTERPRISE call :SetServiceStartup WpnService demand
-::deprecated call :SetServiceStartup  WSService demand
+
 call :LOG Done with manual services
 
 
@@ -9075,25 +8994,7 @@ call :SetServiceStartup W32Time auto
 call :SetServiceStartup Wcmsvc auto
 call :SetServiceStartup Winmgmt auto
 call :SetServiceStartup WlanSvc auto
-::protectedCOREservice call :SetServiceStartup BFE auto
-::protectedCOREservice call :SetServiceStartup BrokerInfrastructure auto
-::ignored call :SetServiceStartup CDPUserSvc_* auto
-::protectedCOREservice call :SetServiceStartup CoreMessagingRegistrar auto
-::protectedCOREservice call :SetServiceStartup DcomLaunch auto
-::protectedCOREservice call :SetServiceStartup Dnscache auto
-::protectedCOREservice call :SetServiceStartup gpsvc auto
-::protectedCOREservice call :SetServiceStartup LSM auto
-::protectedCOREservice call :SetServiceStartup MpsSvc auto
-::ignored call :SetServiceStartup OneSyncSvc_* auto
-::protectedCOREservice call :SetServiceStartup RpcEptMapper auto
-::protectedCOREservice call :SetServiceStartup RpcSs auto
-::omitforENTERPRISE call :SetServiceStartup RemoteAccess auto
-::omitforENTERPRISE call :SetServiceStartup RemoteRegistry auto
-::protectedCOREservice call :SetServiceStartup Schedule auto
-::protectedCOREservice call :SetServiceStartup sppsvc auto
-::protectedCOREservice call :SetServiceStartup SystemEventsBroker auto
-::ignore due to possible conflict with third-party antivitus call :SetServiceStartup WinDefend auto
-::ignored call :SetServiceStartup WpnUserService_* auto
+
 call :LOG Auto services complete
 
 
@@ -9102,9 +9003,6 @@ Call :LOG Changing less essential services to delayed-auto
 call :SetServiceStartup BITS delayed-auto
 call :SetServiceStartup WSearch delayed-auto
 call :SetServiceStartup wudfsvc delayed-auto
-::omit call :SetServiceStartup MapsBroker delayed-auto
-::protectedCOREservice call :SetServiceStartup SecurityHealthService delayed-auto
-::protectedCOREservice call :SetServiceStartup wscsvc delayed-auto
 
 
 call :ApplyServiceStartupPlan
@@ -9133,6 +9031,8 @@ set "TBOK_SYSMAIN_REFRESH_RC="
 if /I "!TBOK_PREFETCH_POLICY!"=="Unchanged" (
     call :LOG Windows EnablePrefetcher configuration was left unchanged.
 ) else (
+    set "TBOK_PREFETCH_BEFORE="
+    for /f "tokens=3" %%A in ('REG QUERY "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters" /v EnablePrefetcher /reg:64 2^>nul ^| findstr /I /C:"EnablePrefetcher"') do set "TBOK_PREFETCH_BEFORE=%%A"
     call :SetRequiredRegistryValue ^
         "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters" ^
         "EnablePrefetcher" ^
@@ -9145,7 +9045,12 @@ if /I "!TBOK_PREFETCH_POLICY!"=="Unchanged" (
         set "TBOK_SYSTEMTWEAKS_FAILED=1"
     ) else (
         set "TBOK_PREFETCH_POLICY_CHANGED=1"
+        if defined TBOK_PREFETCH_BEFORE (
+            call :DwordValuesMatch "!TBOK_PREFETCH_BEFORE!" "!TBOK_PREFETCH_POLICY!"
+            if not errorlevel 1 set "TBOK_PREFETCH_POLICY_CHANGED=0"
+        )
     )
+    set "TBOK_PREFETCH_BEFORE="
 )
 
 if /I "!TBOK_PRELAUNCH_POLICY!"=="Unchanged" (
@@ -9168,9 +9073,10 @@ if /I "!TBOK_PRELAUNCH_POLICY!"=="Unchanged" (
     )
 )
 
-:: Attempt an immediate effective-state refresh only when TBOK applied one
-:: or both persistent PrefetchParameters policy targets.
+REM   Attempt an immediate effective-state refresh only when TBOK applied one
+REM   or both persistent PrefetchParameters policy targets.
 if "!TBOK_PREFETCH_POLICY_CHANGED!"=="1" goto :RefreshSysMainForPrefetchPolicy
+call :LOG Prefetch policy already matched. SysMain was not restarted.
 goto :VerifyPrefetchPolicyAfterRefresh
 
 :RefreshSysMainForPrefetchPolicy
@@ -9257,28 +9163,10 @@ call :SetRequiredControlSetValue "Control\FeatureManagement\Overrides\8\16946612
 call :SetRequiredControlSetValue "Control\FeatureManagement\Overrides\8\1694661260" "VariantPayload" "REG_DWORD" "0" "Search WebView override VariantPayload"
 call :SetRequiredControlSetValue "Control\FeatureManagement\Overrides\8\1694661260" "VariantPayloadKind" "REG_DWORD" "0" "Search WebView override VariantPayloadKind"
 
-::Control OOBE experience for new users or major updates-testing needed to confirm but it is documented
+REM  Control OOBE experience for new users or major updates-testing needed to confirm but it is documented
 call :LOG Disable privacy settings experience at first OOBE logon
 call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "DisablePrivacyExperience" "REG_DWORD" "1" "OOBE policy DisablePrivacyExperience"
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-:: Fix15: read only during Windows setup; no effect afterwards.
-::call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "BypassNRO" "REG_DWORD" "1" "BypassNRO policy"
-::if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-:: Fix15: read only during Windows setup; no effect afterwards.
-::call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "SkipMachineOOBE" "REG_DWORD" "1" "SkipMachineOOBE"
-::if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-:: Fix15: read only during Windows setup; no effect afterwards.
-::call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "DisableVoice" "REG_DWORD" "1" "DisableVoice"
-::if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-:: Fix15: read only during Windows setup; no effect afterwards.
-::call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "PrivacyConsentStatus" "REG_DWORD" "1" "PrivacyConsentStatus"
-::if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-:: Fix15: read only during Windows setup; no effect afterwards.
-::call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "Protectyourpc" "REG_DWORD" "3" "ProtectYourPC"
-::if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-:: Fix15: read only during Windows setup; no effect afterwards.
-::call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "HideEULAPage" "REG_DWORD" "1" "HideEULAPage"
-::if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 
 call :LOG Restore the lock screen now that personalized ads are removed.
 call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization" "NoLockScreen" "REG_DWORD" "0" "NoLockScreen"
@@ -9305,7 +9193,7 @@ call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\Storage
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\StorageSense" "ConfigStorageSenseRecycleBinCleanupThreshold" "REG_DWORD" "30" "Recycle Bin cleanup threshold"
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-::call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\StorageSense" "ConfigStorageSenseGlobalCadence" "REG_DWORD" "30" "Storage Sense monthly cadence"
+REM  call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\StorageSense" "ConfigStorageSenseGlobalCadence" "REG_DWORD" "30" "Storage Sense monthly cadence"
 call :LOG Storage Sense enabled with temporary-file cleanup when disk space is low.
 
 :systemtelemetry
@@ -9319,17 +9207,13 @@ if "!TBOK_DOMAIN_JOINED!"=="1" (
     call :LOG NOTICE: Domain or Microsoft Entra ID joined PC detected. Telemetry services and policies are left unchanged for the organization to manage.
     goto :systemtelemetrycomplete
 )
-REM AllowTelemetry 0 is the Security level. Windows applies it on Enterprise, Education
-REM and Server. Home and Pro have no lower level than Required, so Windows applies 0
-REM there as 1 - Required. No other supported setting turns diagnostic data off on Home or Pro.
+REM AllowTelemetry 0 is the Security level. Windows applies it on Enterprise, Education, and Server.
+REM Home and Pro have no lower level than Required, so Windows applies 0 there as 1 - Required. No other supported setting turns diagnostic data off on Home or Pro.
 if "!TBOK_SKU_ENTERPRISE!"=="1" (call :LOG Diagnostic data level target: Security - 0.) else (call :LOG Diagnostic data level target: 0. Windows applies Required - 1 - on Home and Pro, the lowest level those editions support.)
 call :LOG Disabling Windows System Telemetry Data Collection through Registry
 call :LOG Turning off telemetry data collection Local Machine
 call :SetRequiredControlSetValue "Control\WMI\AutoLogger\Diagtrack-Listener" "Start" "REG_DWORD" "0" "Diagtrack-Listener AutoLogger startup mode"
 call :SetRequiredControlSetValue "Services\DiagTrack" "Start" "REG_DWORD" "4" "DiagTrack service startup mode"
-REM Fix15: Desktop Analytics was retired in November 2022; this policy has no effect on any Windows build.
-REM call :SetRequiredRegistryValue "HKLM\Software\Policies\Microsoft\Windows\DataCollection" "AllowDesktopAnalyticsProcessing" "REG_DWORD" "0" "AllowDesktopAnalyticsProcessing"
-REM if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 call :SetRequiredRegistryValue "HKLM\Software\Policies\Microsoft\Windows\DataCollection" "AllowTelemetry" "REG_DWORD" "0" "DataCollection policy AllowTelemetry"
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 call :SetRequiredRegistryValue "HKLM\SOFTWARE\Wow6432Node\Policies\Microsoft\Windows\DataCollection" "AllowTelemetry" "REG_DWORD" "0" "Wow6432Node DataCollection policy AllowTelemetry"
@@ -9366,8 +9250,8 @@ if "!TBOK_DOMAIN_JOINED!"=="1" (
 call :LOG Disabling Windows Feeds through machine policy
 call :EnsureRegistryKey "HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds" "Windows Feeds policy key"
 call :SetRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds" "EnableFeeds" "REG_DWORD" "0" "Machine policy EnableFeeds"
-REM Fix20: Widgets policy keeps Widgets off even if a Store update reinstalls the package. Windows 11 only.
-REM Fix21: managed PCs are left to the organization; elsewhere a blocked write is a warning only.
+REM Widgets policy keeps Widgets off even if a Store update reinstalls the package. Windows 11 only.
+REM Managed PCs are left to the organization; elsewhere a blocked write is a warning only.
 if %TBOK_OS_BUILD% GEQ 22000 (
     if "!TBOK_DOMAIN_JOINED!"=="1" (
         call :LOG NOTICE: Domain or Microsoft Entra ID joined PC: the Widgets policy is left to the organization.
@@ -9411,7 +9295,7 @@ call :SetRequiredRegistryValue "HKLM\Software\Policies\Microsoft\Edge" "EdgeShop
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 
 call :LOG Enabling MS Edge PC gaming mode for lower CPU usage while Gaming
-::While this serves to lower CPU resource usage for the browser - it also monitors everything running
+REM  While this serves to lower CPU resource usage for the browser - it also monitors everything running
 call :SetRequiredRegistryValue "HKLM\Software\Policies\Microsoft\Edge" "GamerModeEnabled" "REG_DWORD" "1" "GamerModeEnabled"
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 
@@ -9423,35 +9307,9 @@ call :LOG Disabling Microsoft Recall from being enabled
 call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" "AllowRecallEnablement" "REG_DWORD" "0" "AllowRecallEnablement"
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 
-call :LOG Enabling verbose startup, shutdown, sign-in and sign-out status messages - Tools option 3 can turn this off
+call :LOG Enabling verbose startup, shutdown, sign-in and sign-out status messages - Tools option 6 can turn this off
 call :LOG replaces windows starting and shutting down messages with what its actually doing
 call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" "VerboseStatus" "REG_DWORD" "1" "VerboseStatus"
-
-::call :LOG Wi-Fi Sense Disable affects devices autoconnecting - leaving enabled
-::REG ADD "HKLM\software\microsoft\wcmsvc\wifinetworkmanager" /v wifisensecredshared /t REG_DWORD /d 0 /f >>"%LOGFILE%" 2>&1
-::REG ADD "HKLM\software\microsoft\wcmsvc\wifinetworkmanager" /v wifisenseopen /t REG_DWORD /d 0 /f >>"%LOGFILE%" 2>&1
-
-::call :LOG Disable WAP Push Message Routing Service - Found Required for Enterprise MDM - excluding
-::REG ADD "HKLM\SYSTEM\CurrentControlSet\Services\dmwappushservice" /v start /t REG_DWORD /d 00000004 /f >>"%LOGFILE%" 2>&1
-
-::call :LOG Disabling Windows Defender sample reporting - sends all scanned unknown files to Microsoft and has an unfixed known vulnerability
-::Microsoft protected these keys from being modified in an update
-::REG ADD "HKLM\software\microsoft\windows defender\spynet" /v spynetreporting /t REG_DWORD /d 0 /f >>"%LOGFILE%" 2>&1
-::REG ADD "HKLM\software\microsoft\windows defender\spynet" /v submitsamplesconsent /t REG_DWORD /d 0 /f >>"%LOGFILE%" 2>&1
-
-::Optional For system hardening only - Clear pagefile at shutdown
-:: sometimes slows shutdown time removing sensitive memory remnants from pagefile.sys - rebuilds each boot
-::REG ADD "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" /v ClearPageFileAtShutdown /t REG_DWORD /d 1 /f >>"%LOGFILE%" 2>&1
-
-::call :LOG Disable GameDVR - not recommended on AMD X3d chips due to CCD cache routing
-::REG ADD "HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR\AllowGameDVR /t REG_DWORD /d 0 /f >>"%LOGFILE%" 2>&1
-::REG ADD "HKLM\SOFTWARE\Microsoft\PolicyManager\default\ApplicationManagement" /v AllowGameDVR /t REG_DWORD /d 0 /f >>"%LOGFILE%" 2>&1
-
-::Disable Windows Code Integrity app control - SmartAPPControl
-::REG ADD "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState /t REG_DWORD /d 0 /f >>"%LOGFILE%" 2>&1
-
-::Allow RDP remote assistance - leave enabled for business use
-::call :SetRequiredRegistryValue "HKLM\SYSTEM\CurrentControlSet\Control\Remote Assistance" "fAllowToGetHelp" "REG_DWORD" "0" "for %BASE%"
 
 
 :DEBLOAT
@@ -9478,7 +9336,7 @@ if not "!ProvisionedInventoryRC!"=="0" (
 call :LOG Disabling Windows Recall snapshot data analysis through policy
 call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" "DisableAIDataAnalysis" "REG_DWORD" "1" "DisableAIDataAnalysis"
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
-REM Fix20: Click to Do and the Settings agent exist only on Copilot+ PCs running 24H2 or later.
+REM Click to Do and the Settings agent exist only on Copilot+ PCs running 24H2 or later.
 REM Managed PCs are left to the organization. Microsoft 365 Copilot is not affected.
 set "TBOK_AI_GATE=0"
 if %TBOK_OS_BUILD% GEQ 26100 call :DetectNpu
@@ -9495,7 +9353,7 @@ if "!TBOK_AI_GATE!"=="1" (
 set "TBOK_AI_GATE="
 
 call :LOG Remove and Disable Windows CoPilot -standard version NOT M365 CoPilot- machine wide
-::Enable reg key that allows app to be disabled or uninstalled systemwide
+REM  Enable reg key that allows app to be disabled or uninstalled systemwide
 call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot" "TurnOffWindowsCopilot" "REG_DWORD" "1" "TurnOffWindowsCopilot"
 if errorlevel 1 set "TBOK_SYSTEMTWEAKS_FAILED=1"
 
@@ -9569,10 +9427,10 @@ call :Status "[12/17] Applying scheduled-task policy..."
 call :LOG **********************************************************
 call :LOG           Removing Telemetry Scheduled Tasks
 call :LOG **********************************************************
-::==Remove wasteful Scheduled Tasks==
+REM  ==Remove wasteful Scheduled Tasks==
 :officetelemetrytasks
 call :LOG Disabling wasteful scheduled tasks
-:: =======Disable Microsoft Office telemetry agent==========
+REM   =======Disable Microsoft Office telemetry agent==========
 call :LOG Disabling Microsoft Office 14-16 telemetry scheduled tasks -if found...
 
 call :DisableTask "\Microsoft\Office\" "OfficeTelemetryAgent"
@@ -9592,20 +9450,10 @@ if errorlevel 1 call :LOG WARNING: Failed to disable OfficeTelemetryAgentLogOn20
 
 :windowsTasks
 call :LOG Disabling wasteful windows tasks
-::customer experience improvement program tasks that run even if not joined in the program
+REM  customer experience improvement program tasks that run even if not joined in the program
 call :DisableTask "\Microsoft\Windows\Application Experience\" "Microsoft Compatibility Appraiser"
 if errorlevel 1 call :LOG WARNING: Failed to disable Microsoft Compatibility Appraiser.
-::these next ones are ok because they download app compatibility information, not send
-::call :DisableTask "Microsoft\Windows\Application Experience\" "ProgramDataUpdater"
-::if errorlevel 1 call :LOG WARNING: Failed to disable ProgramDataUpdater.
-::call :DisableTask "Microsoft\Windows\Application Experience\" "MareBackup"
-::if errorlevel 1 call :LOG WARNING: Failed to disable MareBackup.
-::*StartupAppTask below is useful because it notifies users when they have too many startup apps
-::call :DisableTask "Microsoft\Windows\Application Experience\"  "StartupAppTask"
-::if errorlevel 1 call :LOG WARNING: Failed to disable StartupAppTask.
-::pcaPatchDbTask below updates the local database of what apps need to run in compatibility mode
-::call :DisableTask "Microsoft\Windows\Application Experience\" "PcaPatchDbTask"
-::if errorlevel 1 call :LOG WARNING: Failed to disable PcaPatchDbTask.
+
 call :DisableTask "\Microsoft\Windows\Autochk\" "Proxy"
 if errorlevel 1 call :LOG WARNING: Failed to disable Proxy.
 call :DisableTask "\Microsoft\Windows\Customer Experience Improvement Program\" "Consolidator"
@@ -9615,17 +9463,17 @@ if errorlevel 1 call :LOG WARNING: Failed to disable UsbCeip.
 call :DisableTask "\Microsoft\Windows\DiskDiagnostic\" "Microsoft-Windows-DiskDiagnosticDataCollector"
 if errorlevel 1 call :LOG WARNING: Failed to disable Microsoft-Windows-DiskDiagnosticDataCollector.
 
-::Microsoft Windows Feedback application background application collector
+REM  Microsoft Windows Feedback application background application collector
 call :DisableTask "\Microsoft\Windows\Feedback\Siuf\" "DmClient"
 if errorlevel 1 call :LOG WARNING: Failed to disable DmClient.
 call :DisableTask "\Microsoft\Windows\Feedback\Siuf\" "DmClientOnScenarioDownload"
 if errorlevel 1 call :LOG WARNING: Failed to disable DmClientOnScenarioDownload.
 
-::Microsoft MAPS download task -runs hourly to update offline maps but found it runs even if you never use maps
+REM  Microsoft MAPS download task -runs hourly to update offline maps but found it runs even if you never use maps
 call :DisableTask "\Microsoft\Windows\Maps\" "MapsUpdateTask"
 if errorlevel 1 call :LOG WARNING: Failed to disable MapsUpdateTask.
 
-::Windows Error reporting upload - runs at startup and ran again consistently 31 times per day on average
+REM  Windows Error reporting upload - runs at startup and ran again consistently 31 times per day on average
 call :DisableTask "\Microsoft\Windows\Windows Error Reporting\" "QueueReporting"
 if errorlevel 1 call :LOG WARNING: Failed to disable QueueReporting.
 
@@ -9637,10 +9485,6 @@ if errorlevel 1 (
     call :LOG Scheduled-task processing completed successfully.
 )
 
-::ENABLE THIS Task and test how annoying it would be. Linux notifies the user when their drive is about to die, why not windows
-::Notifies you when your hard drive reports faults in S.M.A.R.T. data at logon - help in data loss prevention
-::call :EnableTask "Microsoft\Windows\DiskDiagnostic\" "Microsoft-Windows-DiskDiagnosticResolver"
-::if errorlevel 1 call :LOG WARNING: Failed to disable Microsoft-Windows-DiskDiagnosticDataCollector.
 
 
 :USERTWEAKS
@@ -9649,11 +9493,8 @@ call :LOG **********************************************************
 call :LOG        Enabling User-level Registry Improvements
 call :LOG **********************************************************
 goto UserRegistryDeployment
-:: ===============================================================
-:: -START SECTION - APPLY PER USER REGISTRY SETTINGS TO ALL USERS
-:: ===============================================================
-:: PER USER REGISTRY KEYS TO APPLY - This section applies registry tweaks
-:: This will loop through each existing user account on the pc and apply the registry settings below
+REM   -START SECTION - APPLY PER USER REGISTRY SETTINGS TO ALL USERS
+REM   This will loop through each existing user account on the pc and apply the registry settings below
 
 :UserRegistryDeployment
 call :Status "[14/17] Enumerating loaded, offline, and Default profiles..."
@@ -9708,9 +9549,10 @@ for /f "usebackq skip=1 tokens=2,8 delims=," %%D in ("!TBOK_PROFILE_INVENTORY!")
 )
 if "!OfflineProfileCount!"=="0" call :Status "      Offline profiles: none eligible."
 call :Status "      Default profile: loading and applying user policy..."
+set "TBOK_DEFAULT_APPLIED="
 call :ProcessDefaultProfile
 set "DefaultProfileRC=!ERRORLEVEL!"
-if "!DefaultProfileRC!"=="0" (call :Status "      Default profile complete.") else (set "TBOK_SYSTEMTWEAKS_FAILED=1"&call :Status "      Default profile failed.")
+if "!DefaultProfileRC!"=="0" (if "!TBOK_DEFAULT_APPLIED!"=="0" (call :Status "      Default profile: no changes needed.") else (call :Status "      Default profile complete.")) else (set "TBOK_SYSTEMTWEAKS_FAILED=1"&call :Status "      Default profile failed.")
 set "OfflineProfileCount="
 if exist "!TBOK_PROFILE_INVENTORY!" del /q "!TBOK_PROFILE_INVENTORY!" >nul 2>&1
 set "TBOK_PROFILE_INVENTORY="
@@ -9741,11 +9583,10 @@ call :Status "      Optimization completed successfully."
 set "TBOK_SYSTEMTWEAKS_FAILED="
 exit /b 0
 
-:: Perf3-Fix3: :SetServiceStartup is placed after its 184 callers in :SYSTEMTWEAKS
-:: so CMD finds it with a short forward search instead of wrapping the file.
-::This line is called to modify a service startup mode
-
 :SetServiceStartup
+REM   This line is called to modify a service startup mode
+REM   Moved SetServiceStartup after its 184 callers in :SYSTEMTWEAKS so CMD finds it with a short forward search instead of wrapping the file.
+REM  Which when grouped at top of script helpers caused a HUGE delay.
 setlocal DisableDelayedExpansion
 
 set "TBOK_SERVICE=%~1"
@@ -9792,7 +9633,7 @@ exit /b 0
 
 
 :GamingTweaks
-REM Fix9: original values captured from here on belong to Undo Gaming.
+REM Original values captured from here on belong to Undo Gaming.
 set "TBOK_CAPTURE_OP=GAMING"
 set "TBOK_GAMING_FAILED=0"
 call :Status "[1/11] Preparing Gaming optimization..."
@@ -9866,34 +9707,32 @@ if errorlevel 1 set "TBOK_GAMING_FAILED=1"
 
 call :Status "[6/11] Applying multimedia scheduler tuning..."
 call :LOG Applying Multimedia Class Scheduler Service tuning for Games and Audio workloads
-::MMCSS Games task - Microsoft documents GPU Priority and SFIO Priority as not used
-::Microsoft documents that with Scheduling Category High, Priority is always treated as 2,
-::so Scheduling Category stays Medium and Priority 6 applies
-::call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "GPU Priority" "REG_DWORD" "8" "GPU Priority 8 for Games"
+REM  MMCSS Games task - Microsoft documents GPU Priority and SFIO Priority as not used
+REM  Microsoft documents that with Scheduling Category High, Priority is always treated as 2,
+REM  so Scheduling Category stays Medium and Priority 6 applies
+REM  call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "GPU Priority" "REG_DWORD" "8" "GPU Priority 8 for Games"
 call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "Priority" "REG_DWORD" "6" "Priority"
 if errorlevel 1 set "TBOK_GAMING_FAILED=1"
 call :SetRegistryValueQuiet "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "Scheduling Category" "REG_SZ" "Medium" "Scheduling Category"
 if errorlevel 1 set "TBOK_GAMING_FAILED=1"
-::call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "SFIO Priority" "REG_SZ "High" "SFIO High Priority for Games"
-::The Latency Sensitive value is defaulted to TRUE - this key is here to ensure defaults
+REM  call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "SFIO Priority" "REG_SZ "High" "SFIO High Priority for Games"
+REM  The Latency Sensitive value is defaulted to TRUE - this key is here to ensure defaults
 call :SetRegistryValueQuiet "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games" "Latency Sensitive" "REG_SZ" "True" "Latency Sensitive"
 if errorlevel 1 set "TBOK_GAMING_FAILED=1"
 
-::Audio Multimedia Class Scheduler Service - GPU priority SFIO priority and Affinity are all listed as not yet used
-::call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" "GPU Priority" "REG_DWORD" "8" "GPU Priority 8 for Audio"
+REM  Audio Multimedia Class Scheduler Service - GPU priority SFIO priority and Affinity are all listed as not yet used
+REM  call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" "GPU Priority" "REG_DWORD" "8" "GPU Priority 8 for Audio"
 call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" "Priority" "REG_DWORD" "6" "Priority"
 if errorlevel 1 set "TBOK_GAMING_FAILED=1"
 call :SetRegistryValueQuiet "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" "Scheduling Category" "REG_SZ" "Medium" "Scheduling Category"
 if errorlevel 1 set "TBOK_GAMING_FAILED=1"
-::call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" "SFIO Priority" "REG_SZ" "High" "SFIO High Priority for audio"
-::The Latency Sensitive value is defaulted to TRUE - this key is here to ensure defaults
+REM  call :SetRegistryValue "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" "SFIO Priority" "REG_SZ" "High" "SFIO High Priority for audio"
+REM  The Latency Sensitive value is defaulted to TRUE - this key is here to ensure defaults
 call :SetRegistryValueQuiet "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" "Latency Sensitive" "REG_SZ" "True" "Latency Sensitive"
 if errorlevel 1 set "TBOK_GAMING_FAILED=1"
 
-:: Expose every Windows/OEM power setting that already defines an
-:: Attributes visibility property. Settings are discovered dynamically
-:: so platform-specific power options are included without hard-coded GUIDs.
-:: Registry containers without an existing Attributes property are preserved.
+REM   Expose every Windows/OEM power setting that already defines an Attributes visibility property. Settings are discovered dynamically
+REM   so platform-specific power options are included without hard-coded GUIDs. Registry containers without an existing Attributes property are preserved.
 call :Status "[7/11] Exposing supported power-plan settings..."
 call :UnlockHiddenPowerSettings
 set "PowerSettingsRC=!ERRORLEVEL!"
@@ -9923,7 +9762,6 @@ goto :GamingTweaksComplete
 :laptopgaming
 if "!TBOK_IS_VIRTUAL!"=="1" goto :virtualgaming
 call :LOG Laptop detected - desktop-only power tweaks were skipped.
-::Processor boost: Aggressive at Guaranteed (5) plugged in, Efficient Aggressive (4) on battery
 call :Status "[9/11] Applying processor performance policy..."
 call :ConfigureProcessorBoostMode 5 4 "Aggressive at Guaranteed plugged in, Efficient Aggressive on battery"
 if errorlevel 1 set "TBOK_GAMING_FAILED=1"
@@ -10006,12 +9844,6 @@ if not defined ULTIMATE_GUID (
             call :LOG ERROR: Failed to record activated Ultimate Performance power plan for rollback.
             set "TBOK_GAMING_FAILED=1"
         )
-
-        REM OPTIONAL CORE PARKING MODE - intentionally disabled by default.
-        REM Uncomment both lines below to enable the conservative, topology-aware
-        REM mode for eligible homogeneous desktop processors only.
-        REM call :ConfigureCoreParkingForGaming "!ULTIMATE_GUID!"
-        REM if errorlevel 1 set "TBOK_GAMING_FAILED=1"
     )
 )
 
@@ -10088,7 +9920,7 @@ set "CurrentRssSupported=!TBOK_AUDIT_CURRENT_RSS_SUPPORTED!"
 set "CurrentRssDisabled=!TBOK_AUDIT_CURRENT_RSS_DISABLED!"
 set "CurrentStartupCount=!TBOK_AUDIT_CURRENT_STARTUP_COUNT!"
 
-:: SysMain startup mode.
+REM   SysMain startup mode.
 if /I "!CurrentSysMainStart!"=="Automatic" (
     call :AuditRecordPass "SysMain startup mode is Automatic."
 ) else if not defined CurrentSysMainStart (
@@ -10099,7 +9931,7 @@ if /I "!CurrentSysMainStart!"=="Automatic" (
     call :AuditRecordChange "SysMain startup mode" "!CurrentSysMainStart!" "Automatic" "OPTIMIZE" "Services"
 )
 
-:: SysMain runtime.
+REM   SysMain runtime.
 if /I "!CurrentSysMainState!"=="Running" (
     call :AuditRecordPass "SysMain is running."
 ) else if not defined CurrentSysMainState (
@@ -10110,7 +9942,7 @@ if /I "!CurrentSysMainState!"=="Running" (
     call :AuditRecordChange "SysMain runtime state" "!CurrentSysMainState!" "Running" "OPTIMIZE" "Services"
 )
 
-:: MMAgent memory features.
+REM   MMAgent memory features.
 if /I "!CurrentMemoryCompression!"=="True" (
     call :AuditRecordPass "Memory Compression is enabled."
 ) else if /I "!CurrentMemoryCompression!"=="False" (
@@ -10135,7 +9967,7 @@ if /I "!CurrentOperationAPI!"=="True" (
     call :AuditRecordUnknown "OperationAPI" "Get-MMAgent did not return a reliable state."
 )
 
-:: Physical-memory pressure.
+REM   Physical-memory pressure.
 if /I "!CurrentPhysicalUsedPercent!"=="UNKNOWN" (
     call :AuditRecordUnknown "Physical-memory pressure" "Current physical-memory utilization could not be measured."
 ) else if not defined CurrentPhysicalUsedPercent (
@@ -10148,7 +9980,7 @@ if /I "!CurrentPhysicalUsedPercent!"=="UNKNOWN" (
     call :AuditRecordPass "Physical-memory utilization is !CurrentPhysicalUsedPercent! percent and below the 80 percent review threshold."
 )
 
-:: Commit pressure.
+REM   Commit pressure.
 if /I "!CurrentCommitUsedPercent!"=="UNKNOWN" (
     call :AuditRecordUnknown "Commit utilization" "Current committed-memory utilization could not be measured."
 ) else if not defined CurrentCommitUsedPercent (
@@ -10161,7 +9993,7 @@ if /I "!CurrentCommitUsedPercent!"=="UNKNOWN" (
     call :AuditRecordPass "Commit utilization is !CurrentCommitUsedPercent! percent and below the 75 percent review threshold."
 )
 
-:: Registry Prefetch target.
+REM   Registry Prefetch target.
 if /I "!TBOK_PREFETCH_POLICY!"=="Unchanged" (
     call :AuditRecordPass "EnablePrefetcher is intentionally preserved for this hardware profile."
 ) else if /I "!CurrentPrefetcher!"=="UNKNOWN" (
@@ -10177,7 +10009,7 @@ if /I "!TBOK_PREFETCH_POLICY!"=="Unchanged" (
     )
 )
 
-:: Application PreLaunch is managed through the supported MMAgent interface.
+REM   Application PreLaunch is managed through the supported MMAgent interface.
 if /I "!TBOK_PRELAUNCH_POLICY!"=="Unchanged" (
     call :AuditRecordPass "Application PreLaunch is intentionally preserved for this hardware profile."
 ) else if "!TBOK_PRELAUNCH_POLICY!"=="0" (
@@ -10192,13 +10024,13 @@ if /I "!TBOK_PRELAUNCH_POLICY!"=="Unchanged" (
     call :AuditRecordReview "Application PreLaunch" "This profile requests a nonzero legacy policy; no supported mapping is assumed."
 )
 
-:: MMAgent application properties remain effective-state observations.
+REM   MMAgent application properties remain effective-state observations.
 call :LOG [INFO] Get-MMAgent effective application states:
 call :LOG        ApplicationLaunchPrefetching: !CurrentLaunchPrefetch!
 call :LOG        ApplicationPreLaunch: !CurrentPreLaunch!
 call :LOG        Application PreLaunch is managed through MMAgent; legacy EnableSuperfetch is informational.
 
-:: Page file.
+REM   Page file.
 if /I "!TBOK_PAGEFILE_POLICY!"=="Unchanged" (
     call :AuditRecordPass "Page-file policy is intentionally unchanged for this memory profile."
     call :LOG        Current page file: !CurrentPageFileName!
@@ -10216,7 +10048,7 @@ if /I "!TBOK_PAGEFILE_POLICY!"=="Unchanged" (
     )
 )
 
-:: Hibernation.
+REM   Hibernation.
 if /I "!TBOK_HIBERNATION_POLICY!"=="Unchanged" (
     call :AuditRecordPass "Hibernation is intentionally preserved because chassis type is unknown."
 ) else if /I "!CurrentHibernation!"=="!TBOK_HIBERNATION_POLICY!" (
@@ -10227,7 +10059,7 @@ if /I "!TBOK_HIBERNATION_POLICY!"=="Unchanged" (
     call :AuditRecordChange "Hibernation" "!CurrentHibernation!" "!TBOK_HIBERNATION_POLICY!" "OPTIMIZE" "Power"
 )
 
-:: Gaming power plan: chassis and installed-build aware only.
+REM   Gaming power plan: chassis and installed-build aware only.
 call :ResolveBuild26300OptimizationGate
 if /I "!CurrentPowerPlan!"=="UNKNOWN" (
     call :AuditRecordUnknown "Active power plan" "The active power-plan name could not be determined."
@@ -10245,7 +10077,7 @@ if /I "!CurrentPowerPlan!"=="UNKNOWN" (
     call :AuditRecordChange "Active power plan" "!CurrentPowerPlan!" "!TBOK_POWERPLAN_POLICY!" "GAMING" "Power"
 )
 
-:: Processor Performance Boost Mode follows the same chassis-aware Gaming decision.
+REM   Processor Performance Boost Mode follows the same chassis-aware Gaming decision.
 set "TBOK_AUDIT_TARGET_BOOST_DC="
 if "!TBOK_IS_VIRTUAL!"=="1" (
     set "TBOK_AUDIT_TARGET_BOOST=Virtual"
@@ -10277,10 +10109,10 @@ if /I "!TBOK_AUDIT_TARGET_BOOST!"=="Virtual" (
 )
 if /I "!CHASSISTYPE!"=="Laptop" if not "!TBOK_IS_VIRTUAL!"=="1" call :AuditLaptopPowerMode
 
-:: Core Parking is currently audit-only. The optional Gaming call remains
-:: commented out, so Audit must not claim CPMINCORES=100 is an active target.
-:: Preserve Windows policy on laptops, hybrid/topology-sensitive CPUs, and
-:: any processor that the conservative eligibility helper cannot classify.
+REM   Core Parking is currently audit-only. The optional Gaming call remains
+REM   commented out, so Audit must not claim CPMINCORES=100 is an active target.
+REM   Preserve Windows policy on laptops, hybrid/topology-sensitive CPUs, and
+REM   any processor that the conservative eligibility helper cannot classify.
 if /I "!CurrentCoreParkingAC!"=="UNKNOWN" (
     call :AuditRecordUnknown "Core Parking minimum cores" "Current CPMINCORES AC state could not be determined."
 ) else if /I "!CurrentCoreParkingDC!"=="UNKNOWN" (
@@ -10288,7 +10120,7 @@ if /I "!CurrentCoreParkingAC!"=="UNKNOWN" (
 ) else (
     call :AuditRecordPass "Core Parking is audit-only and unchanged - CPMINCORES AC=!CurrentCoreParkingAC!, DC=!CurrentCoreParkingDC! percent."
 )
-:: System-drive capacity and BeardSweeper recommendation.
+REM   System-drive capacity and BeardSweeper recommendation.
 if /I "!CurrentFreePercent!"=="UNKNOWN" (
     call :AuditRecordUnknown "System-drive free space" "The free-space percentage could not be queried."
 ) else if not defined CurrentFreePercentInt (
@@ -10307,7 +10139,7 @@ if /I "!CurrentFreePercent!"=="UNKNOWN" (
     call :AuditRecordPass "System-drive free space is !CurrentFreePercent! percent and meets the 20 percent health threshold."
 )
 
-:: TRIM/DeleteNotify.
+REM   TRIM/DeleteNotify.
 if "!CurrentTrimNTFS!"=="0" (
     call :AuditRecordPass "NTFS delete notification and TRIM support are enabled."
 ) else if "!CurrentTrimNTFS!"=="1" (
@@ -10316,7 +10148,7 @@ if "!CurrentTrimNTFS!"=="0" (
     call :AuditRecordUnknown "NTFS delete notification" "FSUTIL did not return a recognized NTFS state."
 )
 
-:: TCP autotuning.
+REM   TCP autotuning.
 if /I "!CurrentAutoTuning!"=="Normal" (
     call :AuditRecordPass "TCP receive-window autotuning is Normal."
 ) else if /I "!CurrentAutoTuning!"=="Disabled" (
@@ -10331,7 +10163,7 @@ if /I "!CurrentAutoTuning!"=="Normal" (
     call :AuditRecordReview "TCP receive-window autotuning" "Current state is !CurrentAutoTuning! and is intentionally not auto-corrected."
 )
 
-:: Receive Side Scaling.
+REM   Receive Side Scaling.
 if /I "!CurrentRssSupported!"=="UNKNOWN" (
     call :AuditRecordUnknown "Receive Side Scaling" "RSS capability could not be queried."
 ) else if /I "!CurrentRssDisabled!"=="UNKNOWN" (
@@ -10344,7 +10176,7 @@ if /I "!CurrentRssSupported!"=="UNKNOWN" (
     call :AuditRecordPass "RSS is enabled on all capable connected physical adapters."
 )
 
-:: Enabled startup-item review threshold.
+REM   Enabled startup-item review threshold.
 if /I "!CurrentStartupCount!"=="UNKNOWN" (
     call :AuditRecordUnknown "Enabled startup applications" "Enabled startup state could not be evaluated."
 ) else if not defined CurrentStartupCount (
@@ -10355,8 +10187,8 @@ if /I "!CurrentStartupCount!"=="UNKNOWN" (
     call :AuditRecordPass "Enabled startup-item count is !CurrentStartupCount! and below the review threshold of 20."
 )
 
-:: HAGS is intentionally excluded from /AUDIT recommendation accounting.
-:: /GAMING always ensures HwSchMode=2 after undo captures the original state.
+REM   HAGS is intentionally excluded from /AUDIT recommendation accounting.
+REM   /GAMING always ensures HwSchMode=2 after undo captures the original state.
 exit /b 0
 
 :AuditGraphicsState
@@ -10384,7 +10216,7 @@ set "AuditGraphicsRC=0"
 
 if errorlevel 1 set "AuditGraphicsRC=1"
 
-:: HAGS registry state is intentionally excluded from /AUDIT.
+REM   HAGS registry state is intentionally excluded from /AUDIT.
 if "!AuditGraphicsRC!"=="1" exit /b 1
 exit /b 0
 
@@ -10598,15 +10430,15 @@ set "AuditAutoTuning="
 set "AuditRssSupported="
 set "AuditRssDisabled="
 
-:: Preserve the native Windows TCP and interface information in the
-:: detailed Audit logfile.
+REM   Preserve the native Windows TCP and interface information in the
+REM   detailed Audit logfile.
 "%SystemRoot%\System32\netsh.exe" interface tcp show global >>"!LOGFILE!" 2>&1
 set "AuditTCPRC=!ERRORLEVEL!"
 
 "%SystemRoot%\System32\netsh.exe" interface show interface >>"!LOGFILE!" 2>&1
 set "AuditInterfaceRC=!ERRORLEVEL!"
 
-:: Collect the values required by the policy comparison once.
+REM   Collect the values required by the policy comparison once.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
     "$failure=$false;" ^
     "try {" ^
@@ -10930,8 +10762,8 @@ call :AuditSectionHeader "POWER CONFIGURATION"
 set "AuditPowerPlan="
 set "AuditPowerPlanRC=1"
 
-:: Capture the active plan's friendly name while preserving the complete
-:: POWERCFG output in the detailed logfile.
+REM   Capture the active plan's friendly name while preserving the complete
+REM   POWERCFG output in the detailed logfile.
 for /f "usebackq delims=" %%A in (`powercfg.exe /getactivescheme 2^>nul`) do (
     set "AuditPowerLine=%%A"
     >>"!LOGFILE!" echo([!DATE! !TIME!] %%A
@@ -10957,7 +10789,7 @@ if not "!AuditPowerPlanRC!"=="0" (
     set "TBOK_AUDIT_CURRENT_POWER_PLAN=!AuditPowerPlan!"
     call :LOG Active power plan: !TBOK_AUDIT_CURRENT_POWER_PLAN!
 )
-:: Capture current hibernation state for the Audit comparison.
+REM   Capture current hibernation state for the Audit comparison.
 set "AuditHibernateValue="
 
 for /f "tokens=3" %%A in ('REG QUERY "HKLM\SYSTEM\CurrentControlSet\Control\Power" /v HibernateEnabled /reg:64 2^>nul ^| findstr /I /C:"HibernateEnabled"') do (
@@ -10978,9 +10810,8 @@ if not defined AuditHibernateValue (
 
     call :LOG Hibernation state: !TBOK_AUDIT_CURRENT_HIBERNATION!
 )
-:: Capture Processor Performance Boost Mode for the same chassis-aware
-:: comparison used by Gaming: laptop=5 plugged in and 4 on battery, desktop=5,
-:: virtual machines and unknown chassis=preserved.
+REM   Capture Processor Performance Boost Mode for the same chassis-aware comparison used by Gaming: laptop=5 plugged in and 4 on battery, desktop=5,
+REM   virtual machines and unknown chassis=preserved.
 set "AuditBoostAC="
 set "AuditBoostDC="
 set "TBOK_AUDIT_CURRENT_BOOST_AC=UNKNOWN"
@@ -10991,8 +10822,7 @@ for /f "tokens=6" %%A in ('powercfg.exe /qh SCHEME_CURRENT SUB_PROCESSOR PERFBOO
 if defined AuditBoostAC set "TBOK_AUDIT_CURRENT_BOOST_AC=!AuditBoostAC!"
 if defined AuditBoostDC set "TBOK_AUDIT_CURRENT_BOOST_DC=!AuditBoostDC!"
 if not defined AuditBoostAC call :LOG NOTICE: Processor Performance Boost Mode AC state was unavailable or hidden.
-:: Capture Core Parking minimum-core policy. A value of 100 percent means
-:: the Core Parking algorithm is disabled for the active power scheme.
+REM   Capture Core Parking minimum-core policy. A value of 100 percent means the Core Parking algorithm is disabled for the active power scheme.
 set "AuditCoreParkingAC="
 set "AuditCoreParkingDC="
 set "TBOK_AUDIT_CURRENT_CORE_PARKING_AC=UNKNOWN"
@@ -11043,8 +10873,8 @@ exit /b 0
 
 
 :AuditRegistryOptimizationState
-:: Complete static non-optional Optimization and Gaming registry comparison.
-:: Hardware-detected targets are compared by state-aware audit helpers.
+REM   Complete static non-optional Optimization and Gaming registry comparison.
+REM   Hardware-detected targets are compared by state-aware audit helpers.
 call :AuditSectionHeader "OPTIMIZE AND GAMING TARGET VERIFICATION"
 set "TBOK_AUDIT_REGISTRY_CHECKS=0"
 set "TBOK_AUDIT_REGISTRY_CHANGES=0"
@@ -11058,8 +10888,8 @@ call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersio
 call :AuditRegistryTarget "VALUE" "HKCU\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" "GlobalUserDisabled" "REG_DWORD" "1" "GlobalUserDisabled for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\Software\Microsoft\GameBar" "AutoGameModeEnabled" "REG_DWORD" "1" "AutoGameModeEnabled for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" "TaskbarEndTask" "REG_DWORD" "1" "TaskbarEndTask for HKCU" "OPTIMIZE"
-:: Optimize applies the classic context-menu key, and Tools option 2 lets the user
-:: switch modes afterwards, so the context-menu choice is not audited.
+REM   Optimize applies the Classic context menu on Windows 11. Audit checks the current user;
+REM   a user who later picks another mode in Tools option 5 is reported as CHANGE.
 call :AuditRegistryTarget "VALUE" "HKCU\Software\Microsoft\Windows\CurrentVersion\Search" "BingSearchEnabled" "REG_DWORD" "0" "BingSearchEnabled for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" "Start_Layout" "REG_DWORD" "1" "Start_Layout Expanded Pinning for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\Control Panel\Desktop" "MenuShowDelay" "REG_SZ" "10" "MenuShowDelay 10ms for HKCU" "OPTIMIZE"
@@ -11095,6 +10925,8 @@ call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersio
 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "PreInstalledAppsEnabled" "REG_DWORD" "0" "PreInstalledAppsEnabled for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "PreInstalledAppsEverEnabled" "REG_DWORD" "0" "PreInstalledAppsEverEnabled for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Siuf\Rules" "NumberOfSIUFInPeriod" "REG_DWORD" "0" "NumberOfSIUFInPeriod for HKCU" "OPTIMIZE"
+if %TBOK_OS_BUILD% GEQ 22000 call :AuditRegistryTarget "DEFAULTEMPTY" "HKCU\SOFTWARE\CLASSES\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" "" "REG_SZ" "" "Classic right-click context menu for HKCU" "OPTIMIZE"
+if %TBOK_OS_BUILD% GEQ 22000 call :AuditRegistryTarget "ABSENT" "HKCU\SOFTWARE\CLASSES\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32" "" "" "" "No conflicting New context-menu override for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "ABSENT" "HKCU\SOFTWARE\Microsoft\Siuf\Rules" "PeriodInNanoSeconds" "" "" "Delete PeriodInNanoSeconds for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Policies\Microsoft\Windows\CloudContent" "DisableTailoredExperiencesWithDiagnosticData" "REG_DWORD" "1" "DisableTailoredExperiencesWithDiagnosticData for HKCU" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\OperationStatusManager" "EnthusiastMode" "REG_DWORD" "1" "EnthusiastMode for HKCU" "OPTIMIZE"
@@ -11125,15 +10957,9 @@ if defined TBOK_OFFICE16 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Micros
 if defined TBOK_OFFICE16 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Office\16.0\Common\ClientTelemetry" "DisableTelemetry" "REG_DWORD" "1" "Office 16 Client Telemetry for HKCU" "OPTIMIZE"
 if defined TBOK_OFFICE16 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Office\Common\ClientTelemetry" "VerboseLogging" "REG_DWORD" "0" "Common ClientTelemetry for HKCU" "OPTIMIZE"
 if defined TBOK_OFFICE16 call :AuditRegistryTarget "VALUE" "HKCU\SOFTWARE\Microsoft\Office\16.0\Common\ClientTelemetry" "VerboseLogging" "REG_DWORD" "0" "Office 16 VerboseLogging for HKCU" "OPTIMIZE"
-::call :AuditRegistryTarget "VALUE" "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" "HwSchMode" "REG_DWORD" "2" "Hardware Accelerated GPU Scheduling mode" "OPTIMIZE"
+REM  call :AuditRegistryTarget "VALUE" "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" "HwSchMode" "REG_DWORD" "2" "Hardware Accelerated GPU Scheduling mode" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\Device Metadata" "PreventDeviceMetadataFromNetwork" "REG_DWORD" "1" "PreventDeviceMetadataFromNetwork" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "DisablePrivacyExperience" "REG_DWORD" "1" "OOBE policy DisablePrivacyExperience" "OPTIMIZE"
-::call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "BypassNRO" "REG_DWORD" "1" "BypassNRO policy" "OPTIMIZE"
-::call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "SkipMachineOOBE" "REG_DWORD" "1" "SkipMachineOOBE" "OPTIMIZE"
-::call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "DisableVoice" "REG_DWORD" "1" "DisableVoice" "OPTIMIZE"
-::call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "PrivacyConsentStatus" "REG_DWORD" "1" "PrivacyConsentStatus" "OPTIMIZE"
-::call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "Protectyourpc" "REG_DWORD" "3" "ProtectYourPC" "OPTIMIZE"
-::call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" "HideEULAPage" "REG_DWORD" "1" "HideEULAPage" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization" "NoLockScreen" "REG_DWORD" "0" "NoLockScreen" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Scan" "ScanAvgCPULoadFactor" "REG_DWORD" "25" "Defender ScanAvgCPULoadFactor" "OPTIMIZE"
 call :AuditRegistryTarget "VALUE" "HKLM\SOFTWARE\Policies\Microsoft\Windows\StorageSense" "AllowStorageSenseGlobal" "REG_DWORD" "1" "AllowStorageSenseGlobal" "OPTIMIZE"
@@ -11223,7 +11049,7 @@ if /I not "!TBOK_POWERPLAN_POLICY!"=="Ultimate Performance" (
     call :AuditControlSetTarget "Control\Power\PowerThrottling" "NoLazyMode" "REG_DWORD" "1" "Power throttling NoLazyMode" "GAMING"
     call :AuditControlSetTarget "Control\Power\PowerThrottling" "AlwaysOn" "REG_DWORD" "0" "Power throttling AlwaysOn" "GAMING"
 )
-:: Calculate the SvcHost target with the same uint64 arithmetic and DWORD clamp used by /OPTIMIZE.
+REM   Calculate the SvcHost target with the same uint64 arithmetic and DWORD clamp used by /OPTIMIZE.
 set "SvcHostThresholdKB="
 set "TBOK_SVCHOST_MEMORY_KB=!TBOK_MEMORY_KB!"
 for /f "usebackq delims=" %%A in (`powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$n=[uint64]$env:TBOK_SVCHOST_MEMORY_KB+262144;if($n -gt 4294967295){$n=4294967295};[uint64]$n" 2^>nul`) do set "SvcHostThresholdKB=%%A"
@@ -11497,7 +11323,7 @@ if not "!AuditStorageRC!"=="0" (
     call :LOG System-drive free space: !TBOK_AUDIT_CURRENT_FREE_PERCENT! percent.
 )
 
-:: Query NTFS delete notification / TRIM once and export the result.
+REM   Query NTFS delete notification / TRIM once and export the result.
 set "AuditTrimLine="
 
 for /f "delims=" %%T in ('fsutil.exe behavior query DisableDeleteNotify 2^>nul ^| findstr /I /C:"NTFS DisableDeleteNotify"') do (
@@ -11538,7 +11364,7 @@ exit /b 0
 
 
 :RunAuditSection
-:: Runs one read-only audit helper and updates aggregate section counters.
+REM   Runs one read-only audit helper and updates aggregate section counters.
 call :%~1
 set "AuditSectionRC=!ERRORLEVEL!"
 set /a "TBOK_AUDIT_SECTIONS+=1"
@@ -11546,18 +11372,18 @@ if not "!AuditSectionRC!"=="0" set /a "TBOK_AUDIT_INCOMPLETE+=1"
 exit /b 0
 
 :RunAudit
-:: Read-only workstation health and TBOK policy-compliance audit.
-::
-:: Return codes:
-::   0 = Audit completed successfully.
-::   1 = Audit completed with incomplete queries or recommended changes.
-::   2 = Core hardware/profile detection failed.
-::
-:: Result classifications:
-::   PASS    = Current state matches target or health threshold.
-::   CHANGE  = Current state differs from TBOK's resolved target.
-::   REVIEW  = Condition deserves operator review.
-::   UNKNOWN = Current state could not be reliably determined.
+REM   Read-only workstation health and TBOK policy-compliance audit.
+REM  
+REM   Return codes:
+REM     0 = Audit completed successfully.
+REM     1 = Audit completed with incomplete queries or recommended changes.
+REM     2 = Core hardware/profile detection failed.
+REM  
+REM   Result classifications:
+REM     PASS    = Current state matches target or health threshold.
+REM     CHANGE  = Current state differs from TBOK's resolved target.
+REM     REVIEW  = Condition deserves operator review.
+REM     UNKNOWN = Current state could not be reliably determined.
 
 setlocal EnableExtensions EnableDelayedExpansion
 
@@ -11572,10 +11398,7 @@ set "TBOK_AUDIT_BEARDSWEEPER_RECOMMENDED=0"
 set "TBOK_AUDIT_BEARDSWEEPER_REASON="
 set /a "TBOK_AUDIT_REVIEW=0"
 set /a "TBOK_AUDIT_UNKNOWN=0"
-set "TBOK_AUDIT_CHANGE_LIST="
-set "TBOK_AUDIT_REVIEW_LIST="
-set "TBOK_AUDIT_UNKNOWN_LIST="
-:: Current-state values exported by individual Audit collectors.
+REM   Current-state values exported by individual Audit collectors.
 set "TBOK_AUDIT_CURRENT_MEMORY_COMPRESSION="
 set "TBOK_AUDIT_CURRENT_PAGE_COMBINING="
 set "TBOK_AUDIT_CURRENT_OPERATION_API="
@@ -11624,7 +11447,7 @@ call :LOG Audit started: %DATE% %TIME%
 
 set "TBOK_AUDIT_DETAIL_MODE=1"
 
-:: Build or reuse the hardware profile.
+REM   Build or reuse the hardware profile.
 if not defined TBOK_SYSTEM_PROFILE_READY (
     set "TBOK_ANALYSIS_PROGRESS_SUPPRESS=1"
     call :GetSystemProfile
@@ -11639,7 +11462,7 @@ if not defined TBOK_SYSTEM_PROFILE_READY (
     )
 )
 
-:: Resolve the target policy before collecting comparison results.
+REM   Resolve the target policy before collecting comparison results.
 if not defined TBOK_POLICY_ALREADY_RESOLVED (
     set "TBOK_LOG_CONSOLE_SUPPRESS=1"
     call :ResolveSystemPolicy
@@ -11858,7 +11681,7 @@ for %%R in (!TBOK_AUDIT_RC!) do (
 call :RefreshMenuProfile
 cls
 TITLE TBOK Windows Performance Optimizer Version %version% %verdate%
-::MAKE SOUND rundll32.exe cmdext.dll,MessageBeepStub
+REM  MAKE SOUND rundll32.exe cmdext.dll,MessageBeepStub
 echo %CLR_WARN%                   Script now supports cmd line options for non-interactive sessions
 echo %CLR_WARN%    or automation - /audit /optimize /gaming /cleanup /winget /undo /restart /newlog /remote /remotelist
 echo %CLR_TITLE% ****************************************************************************************************
@@ -11879,58 +11702,36 @@ echo %CLR_TITLE% *     Please type the number for option:               *       
 echo %CLR_OPTION% *                                                      *
 call :MenuRow "1" "Audit - Read-only audit" "Low Ram Policy: !TBOK_LOW_MEMORY_POLICY!"
 call :MenuRow "2" "Optimize system" "Sysmain target: !TBOK_SYSMAIN_MODE!"
-call :MenuRow "3" "Cleanup - BeardSweeper" "MMAgent target mode: !TBOK_MMAGENT_POLICY!"
-call :MenuRow "4" "Gaming Optimizations" "VM config target mode: !TBOK_PAGEFILE_POLICY!"
-call :MenuRow "5" "Tools" "Hibernation target mode: !TBOK_HIBERNATION_POLICY!"
-call :MenuRow "6" "Undo / Restore" "Gaming plan: !TBOK_POWERPLAN_POLICY!"
-call :MenuRow "7" "EXIT" "Prefetcher plan: !TBOK_PREFETCH_DISPLAY!"
-echo %CLR_OPTION% *                                                      *
-echo %CLR_TITLE% *                                                      *
+call :MenuRow "3" "Gaming Optimizations" "MMAgent target mode: !TBOK_MMAGENT_POLICY!"
+call :MenuRow "4" "Tools - Cleanup, updates and preferences" "VM config target mode: !TBOK_PAGEFILE_POLICY!"
+call :MenuRow "5" "Undo / Restore" "Hibernation target mode: !TBOK_HIBERNATION_POLICY!"
+call :MenuRow "6" "EXIT" "Gaming plan: !TBOK_POWERPLAN_POLICY!"
+echo %CLR_OPTION% *                                                      *        Prefetcher plan: !TBOK_PREFETCH_DISPLAY!
 echo %CLR_warn% *      IF THIS HELPED YOU OUT -Buy me a coffee         *
 echo %CLR_warn% *      "https://buymeacoffee.com/thebeardofl"          *                !TBOK_LOG_MODE_DISPLAY!
 echo %CLR_TITLE% ****************************************************************************************************
 echo %CLR_RESET%
 :MenuAwaitInput
-"%SystemRoot%\System32\choice.exe" /C 1234567 /N /M "Enter 1-7: "
+"%SystemRoot%\System32\choice.exe" /C 123456 /N /M "Enter 1-6: "
 set "MenuChoiceRC=!ERRORLEVEL!"
 <nul set /p "=!CLR_RESET!"
 color f0
 <nul set /p "=!CLR_RESET!"
 if "%MenuChoiceRC%"=="255" goto :MenuAwaitInput
-if "%MenuChoiceRC%"=="7" goto :EXIT
-if "%MenuChoiceRC%"=="6" (
+if "%MenuChoiceRC%"=="6" goto :EXIT
+if "%MenuChoiceRC%"=="5" (
     call :UndoRestoreMenu
     goto :MENU
 )
-if "%MenuChoiceRC%"=="5" (
+if "%MenuChoiceRC%"=="4" (
     call :ToolsMenu
     goto :MENU
 )
-if "%MenuChoiceRC%"=="4" (
+if "%MenuChoiceRC%"=="3" (
     call :GamingTweaks
     set "TBOK_OPERATION_RC=!ERRORLEVEL!"
     if not "!TBOK_OPERATION_RC!"=="0" set "TBOK_FINAL_RC=1"
     goto :Finished
-)
-if "%MenuChoiceRC%"=="3" (
-    call :BeardSweeper
-    set "TBOK_CLEANUP_RC=!ERRORLEVEL!"
-call :BuildCleanupProfileInventory
-if errorlevel 1 (
-    call :LOG WARNING: Cleanup profile inventory query failed; creating one directory-only fallback inventory.
-    set "TBOK_CLEANUP_PROFILE_INVENTORY=%TEMP%\TBOK-CleanupProfilesFallback-%COMPUTERNAME%-%RANDOM%-%RANDOM%.txt"
-    for /d %%U in ("%SystemDrive%\Users\*") do echo %%~fU>>"!TBOK_CLEANUP_PROFILE_INVENTORY!"
-    if not exist "!TBOK_CLEANUP_PROFILE_INVENTORY!" (
-        call :LOG ERROR: Cleanup profile inventory fallback was not created.
-        set "TBOK_FINAL_RC=1"
-    )
-)
-    if not "!TBOK_CLEANUP_RC!"=="0" (
-        set "TBOK_FINAL_RC=1"
-    )
-    set "TBOK_CLEANUP_RC="
-    goto :Finished
-	
 )
 if "%MenuChoiceRC%"=="2" (
     call :SYSTEMTWEAKS
@@ -11948,136 +11749,3 @@ if "%MenuChoiceRC%"=="1" (
 )
 call :LOG ERROR: Unexpected menu return code: %MenuChoiceRC%.
 goto :EXIT
-
-:RESTART
-call :LOG Restarting PC.
-call :CleanupTemporaryPlans
-set "TBOK_EXIT_RC=0"
-if defined TBOK_FINAL_RC set "TBOK_EXIT_RC=!TBOK_FINAL_RC!"
-endlocal
-shutdown.exe /r /t 1
-exit /b %TBOK_EXIT_RC%
-
-:EXIT
-call :LOG Script exiting.
-call :CleanupTemporaryPlans
-call :Delay 10
-set "TBOK_EXIT_RC=0"
-if defined TBOK_FINAL_RC set "TBOK_EXIT_RC=!TBOK_FINAL_RC!"
-endlocal & exit /b %TBOK_EXIT_RC%
-
-:CheckForUpdates
-setlocal DisableDelayedExpansion
-if not exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" (
-    endlocal
-    exit /b 0
-)
-
-set "TBOK_UPDATE_HELPER=%TEMP%\TBOK-Update-%RANDOM%-%RANDOM%.ps1"
-set "TBOK_UPDATE_RAW=%TEMP%\TBOK-Update-%RANDOM%-%RANDOM%.raw"
-findstr /B /L /C:"::TBOK-UPDATE-PS::" "%~f0" >"%TBOK_UPDATE_RAW%"
-if errorlevel 1 goto :CheckForUpdatesCleanup
-
-set "TBOK_UPDATE_RAW_ENV=%TBOK_UPDATE_RAW%"
-set "TBOK_UPDATE_HELPER_ENV=%TBOK_UPDATE_HELPER%"
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$prefix='::TBOK-UPDATE-PS::';$lines=Get-Content -LiteralPath $env:TBOK_UPDATE_RAW_ENV -ErrorAction Stop;$output=foreach($line in $lines){if($line.StartsWith($prefix)){$line.Substring($prefix.Length)}};if(-not $output){exit 1};Set-Content -LiteralPath $env:TBOK_UPDATE_HELPER_ENV -Value $output -Encoding UTF8 -ErrorAction Stop;exit 0"
-set "TBOK_UPDATE_EXTRACT_RC=%ERRORLEVEL%"
-set "TBOK_UPDATE_RAW_ENV="
-set "TBOK_UPDATE_HELPER_ENV="
-if not "%TBOK_UPDATE_EXTRACT_RC%"=="0" goto :CheckForUpdatesCleanup
-
-set "TBOK_UPDATE_SCRIPT=%~f0"
-set "TBOK_UPDATE_ARGUMENTS=%*"
-set "TBOK_UPDATE_WORKDIR=%CD%"
-powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%TBOK_UPDATE_HELPER%"
-set "TBOK_UPDATE_RC=%ERRORLEVEL%"
-set "TBOK_UPDATE_SCRIPT="
-set "TBOK_UPDATE_ARGUMENTS="
-set "TBOK_UPDATE_WORKDIR="
-if "%TBOK_UPDATE_RC%"=="10" goto :CheckForUpdatesUpdated
-
-:CheckForUpdatesCleanup
-if defined TBOK_UPDATE_HELPER if exist "%TBOK_UPDATE_HELPER%" del /q "%TBOK_UPDATE_HELPER%" >nul 2>&1
-if defined TBOK_UPDATE_RAW if exist "%TBOK_UPDATE_RAW%" del /q "%TBOK_UPDATE_RAW%" >nul 2>&1
-endlocal
-exit /b 0
-
-:CheckForUpdatesUpdated
-if defined TBOK_UPDATE_HELPER if exist "%TBOK_UPDATE_HELPER%" del /q "%TBOK_UPDATE_HELPER%" >nul 2>&1
-if defined TBOK_UPDATE_RAW if exist "%TBOK_UPDATE_RAW%" del /q "%TBOK_UPDATE_RAW%" >nul 2>&1
-endlocal
-exit /b 10
-
-::TBOK-UPDATE-PS::$ErrorActionPreference = 'Stop'
-::TBOK-UPDATE-PS::$scriptDirectory = Split-Path -Parent $env:TBOK_UPDATE_SCRIPT
-::TBOK-UPDATE-PS::$payloadPath = Join-Path $scriptDirectory 'TBOKwinOptimizer-OfficialRelease.bat'
-::TBOK-UPDATE-PS::$stagedPath = $payloadPath + '.update'
-::TBOK-UPDATE-PS::$backupPath = $payloadPath + '.previous'
-::TBOK-UPDATE-PS::$downloadPath = Join-Path $env:TEMP ('TBOK-Update-' + [Guid]::NewGuid().ToString('N') + '.bat')
-::TBOK-UPDATE-PS::function Get-FileSha256 {
-::TBOK-UPDATE-PS::    param([string]$Path)
-::TBOK-UPDATE-PS::    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-::TBOK-UPDATE-PS::}
-::TBOK-UPDATE-PS::function Start-TBOKScript {
-::TBOK-UPDATE-PS::    param([string]$Path)
-::TBOK-UPDATE-PS::    $quote = [char]34
-::TBOK-UPDATE-PS::    $batchCommand = $quote + $Path + $quote
-::TBOK-UPDATE-PS::    if ($env:TBOK_UPDATE_ARGUMENTS) { $batchCommand += ' ' + $env:TBOK_UPDATE_ARGUMENTS }
-::TBOK-UPDATE-PS::    $commandArguments = '/d /c ' + $quote + $batchCommand + $quote
-::TBOK-UPDATE-PS::    $process = Start-Process -FilePath $env:ComSpec -ArgumentList $commandArguments -WorkingDirectory $env:TBOK_UPDATE_WORKDIR -NoNewWindow -Wait -PassThru
-::TBOK-UPDATE-PS::    return [int]$process.ExitCode
-::TBOK-UPDATE-PS::}
-::TBOK-UPDATE-PS::try {
-::TBOK-UPDATE-PS::    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-::TBOK-UPDATE-PS::    $release = Invoke-RestMethod `
-::TBOK-UPDATE-PS::        -Uri 'https://api.github.com/repos/TheBeardofKnowledge/TBOK-Win11Optimizer/releases/latest' `
-::TBOK-UPDATE-PS::        -Headers @{ 'User-Agent' = 'TBOK-Win11Optimizer'; 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' } `
-::TBOK-UPDATE-PS::        -TimeoutSec 10
-::TBOK-UPDATE-PS::    if ($release.draft -or $release.prerelease -or $release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'GitHub did not return a stable semantic release' }
-::TBOK-UPDATE-PS::    $asset = @($release.assets | Where-Object { $_.name -eq 'TBOKwinOptimizer.bat' })
-::TBOK-UPDATE-PS::    if ($asset.Count -ne 1) { throw 'The stable release must contain exactly one TBOKwinOptimizer.bat asset' }
-::TBOK-UPDATE-PS::    $assetUri = [Uri]$asset[0].browser_download_url
-::TBOK-UPDATE-PS::    $expectedPath = '/TheBeardofKnowledge/TBOK-Win11Optimizer/releases/download/' + $release.tag_name + '/TBOKwinOptimizer.bat'
-::TBOK-UPDATE-PS::    if ($assetUri.Host -ne 'github.com' -or $assetUri.AbsolutePath -ne $expectedPath) { throw 'The release asset URL did not match the expected upstream asset' }
-::TBOK-UPDATE-PS::    if ($asset[0].digest -notmatch '^sha256:([0-9a-fA-F]{64})$') { throw 'The release asset did not publish a SHA-256 digest' }
-::TBOK-UPDATE-PS::    $expectedHash = $Matches[1].ToLowerInvariant()
-::TBOK-UPDATE-PS::    Write-Host ('Latest official release: ' + $release.tag_name + '.')
-::TBOK-UPDATE-PS::    $installedHash = Get-FileSha256 -Path $env:TBOK_UPDATE_SCRIPT
-::TBOK-UPDATE-PS::    if ($installedHash -eq $expectedHash) {
-::TBOK-UPDATE-PS::        Write-Host ('Installed file matches the official release asset SHA-256: ' + $expectedHash)
-::TBOK-UPDATE-PS::        exit 0
-::TBOK-UPDATE-PS::    }
-::TBOK-UPDATE-PS::    Write-Host ('Installed file differs from the official release asset. Installed SHA-256: ' + $installedHash + '; release SHA-256: ' + $expectedHash)
-::TBOK-UPDATE-PS::    $payloadReady = $false
-::TBOK-UPDATE-PS::    if (Test-Path -LiteralPath $payloadPath) {
-::TBOK-UPDATE-PS::        $payloadHash = Get-FileSha256 -Path $payloadPath
-::TBOK-UPDATE-PS::        $payloadReady = $payloadHash -eq $expectedHash
-::TBOK-UPDATE-PS::    }
-::TBOK-UPDATE-PS::    if (-not $payloadReady) {
-::TBOK-UPDATE-PS::        Invoke-WebRequest -Uri $asset[0].browser_download_url -OutFile $downloadPath -UseBasicParsing -TimeoutSec 30
-::TBOK-UPDATE-PS::        if ((Get-Item -LiteralPath $downloadPath).Length -ne [long]$asset[0].size) { throw 'The downloaded file size did not match the release metadata' }
-::TBOK-UPDATE-PS::        $downloadHash = Get-FileSha256 -Path $downloadPath
-::TBOK-UPDATE-PS::        if ($downloadHash -ne $expectedHash) { throw 'The downloaded file SHA-256 did not match the official release asset digest' }
-::TBOK-UPDATE-PS::        Copy-Item -LiteralPath $downloadPath -Destination $stagedPath -Force
-::TBOK-UPDATE-PS::        if (Test-Path -LiteralPath $payloadPath) {
-::TBOK-UPDATE-PS::            if (Test-Path -LiteralPath $backupPath) { Remove-Item -LiteralPath $backupPath -Force }
-::TBOK-UPDATE-PS::            [IO.File]::Replace($stagedPath, $payloadPath, $backupPath)
-::TBOK-UPDATE-PS::        }
-::TBOK-UPDATE-PS::        else { [IO.File]::Move($stagedPath, $payloadPath) }
-::TBOK-UPDATE-PS::        $payloadReady = $true
-::TBOK-UPDATE-PS::    }
-::TBOK-UPDATE-PS::    Write-Host ('Running the BAT verified against official release ' + $release.tag_name + '.')
-::TBOK-UPDATE-PS::    $env:TBOK_SKIP_AUTO_UPDATE = '1'
-::TBOK-UPDATE-PS::    $processExitCode = Start-TBOKScript -Path $payloadPath
-::TBOK-UPDATE-PS::    [IO.File]::WriteAllText($env:TBOK_UPDATE_RESULT, [string]$processExitCode, [Text.Encoding]::ASCII)
-::TBOK-UPDATE-PS::    exit 10
-::TBOK-UPDATE-PS::}
-::TBOK-UPDATE-PS::catch {
-::TBOK-UPDATE-PS::    Write-Host ('Could not verify or run the official GitHub Release; continuing with the installed file. ' + $_.Exception.Message)
-::TBOK-UPDATE-PS::    exit 0
-::TBOK-UPDATE-PS::}
-::TBOK-UPDATE-PS::finally {
-::TBOK-UPDATE-PS::    Remove-Item -LiteralPath $downloadPath -Force -ErrorAction SilentlyContinue
-::TBOK-UPDATE-PS::    Remove-Item -LiteralPath $stagedPath -Force -ErrorAction SilentlyContinue
-::TBOK-UPDATE-PS::}
-:: Fixed-width menu helper. 54-character left field, no silent truncation.
