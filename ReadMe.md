@@ -5,11 +5,11 @@
 </p>
 # TBOK Windows Performance Optimizer
 
-A business-ready, hardware-aware Windows 10 and Windows 11 configuration and cleanup script for personal PCs and managed workstations.
+A business-ready, hardware-aware and edition-aware Windows 10 and Windows 11 configuration and cleanup script for personal PCs and managed workstations.
 
-It changes Windows settings, policies, services and per-user preferences to improve system responsiveness, improve gaming and workstation performance, and increase user privacy. Every change it makes is recorded first, so it can be undone.
+It changes Windows settings, policies, services and per-user preferences to improve system responsiveness, improve and reduce RAM useage, improve gaming and workstation performance, and increase user privacy. Every change it makes is recorded first, so it can be undone.
 
-**Current version:** 1.8.1 - see the [release notes](./1.8.1%20release%20notes.md) and [changelog](./1.8.1%20changelog.md).
+**Current version:** 1.8.1 - see the [release notes](https://github.com/TheBeardofKnowledge/TBOK-Win11Optimizer/blob/main/1.8.1%20Release%20Notes.md) and [changelog](https://github.com/TheBeardofKnowledge/TBOK-Win11Optimizer/blob/main/1.8.1%20Changelog.md).
 
 Two versions are available:
 1. **Standalone batch file:** `TBOKwinOptimizer.bat`. Use it on your own PC, keep it on a USB drive, or use it when Intune isn't available to you.
@@ -17,9 +17,9 @@ Two versions are available:
 
 ---
 
-## Why this exists
+## Why this exists - NOT another standard debloat script
 
-If you haven't noticed, Windows 11 is not fully optimized. In fact, it's unnecessarily bloated and needs tuning. It's not your computer, it's Microsoft's failure to streamline their OS for modern hardware. But there's hope... the devs left us a way to change it. Yes, this also improves LTSC versions, including IoT. The parts that don't apply are skipped or fail gracefully, but about 80% still applies.
+If you haven't noticed, Windows 11 is not fully optimized. In fact, it needs tuning. It's not your computer, it's Microsoft's failure to streamline their OS fast enough for modern hardware. But there's hope... the devs left us ways to do it, you just have to RTFM and change it. Yes, this also applies to LTSC versions, including IoT. The parts that don't apply are skipped or fail gracefully, but about majority still applies.
 
 You see, most debloat tools* only change the user account you ran them with... but Windows made a lot of "bloat" settings per-user. I love tools like the CTT WinUtil, Raphire's Win11Debloat, and Belim's FlyByOOBE or CrapFixer, but when you work with hundreds of computers like I do, you're not going to configure these options by hand on each PC, for each user. That's extremely inefficient and time consuming... and you're definitely NOT going to IRM a GitHub script in an enterprise environment, right?! RIGHT!?
 
@@ -29,7 +29,6 @@ So let's fix that, and make it so easy and safe that it removes any hurdles.**
 
 TBOK applies per-user settings to every eligible existing profile **and** to the Default profile, so future accounts get them too. Service and special profiles are excluded.
 
-*Excluding Raphire's sysprep mode.
 
 ---
 
@@ -53,7 +52,7 @@ TBOK applies per-user settings to every eligible existing profile **and** to the
 
 | Key | Option |
 |---|---|
-| 1 | Audit - read-only check of what would change |
+| 1 | Audit - (dry-run) read-only check of what would change |
 | 2 | Optimize system |
 | 3 | Gaming Optimizations |
 | 4 | Tools - Cleanup, updates and preferences |
@@ -96,8 +95,8 @@ Run without the menu for automation, scripts or deployment tools. Switches can b
 | `/NEWLOG` | Start a new log file instead of appending to the existing one |
 | `/ALLOWFORCECLOSE` | Opt in to AutoEndTasks, which can close apps at sign-out without a save prompt |
 | `/RESETEXPLORERVIEWS` | Opt in to resetting per-user File Explorer folder views |
-| `/REMOTE <computer>` | Run the requested operations on another PC |
-| `/REMOTELIST <file>` | Run them on every PC in a text file (one name per line; blank lines and `#` ignored) |
+| `/REMOTE <computer>` | Run the requested operations on another PC on the network |
+| `/REMOTELIST <file>` | Run them on every PC in a text file (one hostname per line; blank lines and `#` ignored) |
 
 Example:
 
@@ -105,8 +104,9 @@ Example:
 TBOKwinOptimizer.bat /OPTIMIZE /CLEANUP /RESTART /REMOTELIST computers.txt
 ```
 
-### Remote runs
+### Remote runs - how does it work?
 
+- Uses WinRM tools built into Windows (must be enabled)
 - TBOK copies itself to the target, verifies the copy by SHA-256, checks free disk space, runs there, and brings the logs back to your script folder.
 - `/REMOTELIST` runs **3 computers at a time** by default. Set the `TBOK_REMOTEJOBS` environment variable to change it.
 - Timeouts can be adjusted with `TBOK_REMOTETARGETTIMEOUT`, `TBOK_REMOTETIMEOUT` and `TBOK_REMOTELISTTOTALTIMEOUT`.
@@ -115,7 +115,7 @@ TBOKwinOptimizer.bat /OPTIMIZE /CLEANUP /RESTART /REMOTELIST computers.txt
 
 ---
 
-## Undo / Restore
+## Undo / Restore - newly added in v1.8.0
 
 Before TBOK changes a setting, it records that setting's **original** value. Running Optimize or Gaming again never overwrites the first value it recorded, so you can always get back to how the PC was before TBOK.
 
@@ -127,7 +127,7 @@ From **main menu 5** you can choose:
 - **Undo All** - everything TBOK captured (this is what `/UNDO` runs)
 - Open Windows System Restore
 
-Undo restores registry values for every user profile, services, scheduled tasks, boot settings, power plans and power mode, the page file, hibernation, memory features and network settings, then verifies the result. AppX packages removed by Optimize (Copilot, Bing Search, Widgets) are reinstalled through WinGet when the PC is online.
+Undo restores registry values for every user profile, services, scheduled tasks, boot settings, power plans and power mode, the page file, hibernation, memory features and network settings, then verifies the result. AppX packages removed by Optimize Debloat (Copilot, Bing Search, Widgets) are reinstalled through WinGet when the PC is online.
 
 **Undo cannot reverse:** files deleted by Cleanup, apps upgraded by WinGet, or DISM component cleanup.
 
@@ -144,7 +144,7 @@ Audit (menu 1 or `/AUDIT`) checks the PC without changing anything and reports e
 - **REVIEW** - worth a look (for example, low disk space or many startup apps)
 - **UNKNOWN** - the value couldn't be read
 
-It also lists the eight startup apps using the most memory. A short summary shows on screen; the log has every detail.
+It also lists the eight startup apps using the most memory in high to low order. A short summary shows on screen; the log has every detail.
 
 ---
 
@@ -165,20 +165,21 @@ Settings are chosen per PC, so a setting is only written where it actually does 
 
 ### Optimize - system
 
-1. **Hibernation and Fast Startup:** turned off on desktops, kept on laptops
+1. **Hibernation and Fast Startup:** turned off on desktops, kept on laptops for low battery save state
 2. **Legacy F8 boot menu:** enabled only when BitLocker is off; skipped if BitLocker is on or unknown
-3. **Virtual memory:** sets a fixed page-file size based on RAM, so Windows doesn't stall while growing it
+3. **Virtual memory:** sets a fixed page-file size based on RAM, so Windows doesn't stall while growing it (occurrs on systems with low ram)
 4. **Memory features:** configures SysMain, Prefetch, Application PreLaunch, memory compression and page combining for your RAM and drive type
 5. **Services:**
    1. Disables a few unnecessary services
    2. Sets services that don't need to run at startup to start on demand
    3. Ensures required Windows services start automatically
    4. Sets less essential services to delayed start
+   5. Will not re-enable a service that has been administratively disabled, with the exception of sysmain.
 6. **System-wide registry:**
    1. Removes the multimedia network packet cap during media playback (raises throughput on fast connections; does not lower ping)
    2. Sets the server IRP stack size (only affects PCs that share files or printers)
    3. Improves system responsiveness (SystemResponsiveness 10)
-   4. Resets the service shutdown wait to the Windows default of 5 seconds, undoing shorter values set by other tools
+   4. Resets the service shutdown wait to the Windows default of 5 seconds, undoing shorter values set by other tools that can cause data loss
    5. Enables long file paths (why is this not on by default, Microsoft?)
    6. Groups svchost processes based on installed RAM
    7. Stops hardware "companion software" from installing automatically
@@ -189,10 +190,10 @@ Settings are chosen per PC, so a setting is only written where it actually does 
    12. Limits Microsoft Defender scan CPU usage
    13. Turns off Windows Error Reporting
    14. Sets Storage Sense to clean temporary files
-   15. Turns off various intrusive Microsoft Edge behaviors, including running in the background and startup boost
+   15. Turns off various intrusive Microsoft Edge behaviors, including running in the background and startup boost, enables ram saving measures
    16. Turns off Recall and AI data analysis, and on Copilot+ PCs, Click to Do and the Settings agent (not on managed PCs; Microsoft 365 Copilot is not affected)
    17. Turns off Windows Widgets by policy (Windows 11, not on managed PCs)
-   18. Enables detailed startup, shutdown, sign-in and sign-out messages, so you can see what Windows is doing
+   18. Enables detailed startup, shutdown, sign-in and sign-out messages, so you can see what Windows is doing (you can disable this in the tools menu)
 7. **Telemetry** (skipped on managed PCs and Insider builds): sets the lowest diagnostic data level and turns off the DiagTrack service and listener. On Home and Pro, Windows applies its lowest level, Required.
 8. **Network:** restores TCP autotuning to Normal if it was restricted, and enables RSS on capable network adapters
 9. **System drive:** runs Windows' optimization for the detected media type (TRIM for SSDs, defrag for HDDs)
@@ -210,9 +211,9 @@ This is what most optimization and debloat tools get wrong: they only change the
 
 **Explorer and taskbar**
 1. Preserves your File Explorer folder views (`/RESETEXPLORERVIEWS` opts in to resetting them)
-2. Opens File Explorer to "This PC"
-3. Restores the full Classic right-click menu (Windows 11)
-4. Enables the taskbar "End Task" right-click option
+2. Opens File Explorer to "This PC" - faster load time (can be changed from the tools menu).
+3. Restores the full Classic right-click menu (Windows 11) (can alternate between context-menu from the tools menu)
+4. Enables the taskbar "End Task" right-click option (can also be changed from the tools menu)
 5. Hides the Task View button (same as Alt+Tab)
 6. Sets the taskbar search box to icon only
 7. Hides the Chat (Teams) button on Windows 11 before 23H2
@@ -223,38 +224,38 @@ This is what most optimization and debloat tools get wrong: they only change the
 1. Turns off apps running in the background after they're closed
 2. Turns on Game Mode, which reduces background activity while gaming
 3. Shortens the menu show delay and keyboard repeat delay
-4. Turns off some resource-heavy visual effects and animations
+4. Turns off some resource-heavy visual effects and animations without going drastic.
 5. Turns on Optimizations for windowed games (Windows 11 22H2+) and Variable refresh rate (Windows 10 1903+), keeping Auto HDR and other graphics preferences
 
 **Ads and suggestions** (the OS is NOT a billboard, Microsoft)
-1. Web search in Start, Start menu ads and recommendations
-2. File Explorer search suggestions and sync provider ads
-3. "Finish setting up your device" and "get the most out of Windows" prompts
-4. Lock screen tips and ads, Settings ads, home screen ads, welcome experience
-5. Personalized ads and the advertising ID
-6. Automatic install of suggested apps, and of OEM and preinstalled apps (the LG monitor McAfee incident)
-7. Windows content delivery, tips, Timeline suggestions (Windows 10)
-8. Tailored experiences and feedback frequency
-9. Legacy Copilot taskbar settings (before Windows 11 24H2)
+1. Disable Web search in Start, Start menu ads and recommendations
+2. Disable File Explorer search suggestions and sync provider ads
+3. Disable "Finish setting up your device" and "get the most out of Windows" prompts
+4. Disable Lock screen tips and ads, Settings ads, home screen ads, welcome experience
+5. Disable Personalized ads and the advertising ID
+6. Disable Automatic install of suggested apps, and of OEM and preinstalled apps (the LG monitor McAfee incident)
+7. Disable Windows content delivery, tips, Timeline suggestions (Windows 10)
+8. Disable Tailored experiences and feedback frequency
+9. Disable Legacy Copilot taskbar settings (before Windows 11 24H2)
 
 **Privacy and other**
 1. Turns off Cross-device Resume (skip this if you use Phone Link)
 2. Turns off Office logging, client telemetry, feedback and the Customer Experience Program (only for installed Office versions)
 
 **Left unchanged on purpose**
-1. StickyKeys and other accessibility settings
+1. StickyKeys and other accessibility settings (I wanted it gone but the community voted to keep it)
 2. ssh-agent startup, for SSH and developer workflows
 3. AutoEndTasks stays off unless you use `/ALLOWFORCECLOSE` or Tools 9
 
-### Gaming
+### Gaming 
 
-For better 1% lows, less input lag and steadier frame timing:
+Use after optimize for better 1% lows, less input lag and steadier frame timing:
 
 1. Deletes a forced HPET boot setting so Windows can redetect its timer on the next restart
 2. Turns on Hardware-accelerated GPU scheduling (used only if your GPU supports it)
-3. Sets the multimedia scheduler (MMCSS) Games and Audio profiles for responsiveness
+3. Sets the documented multimedia scheduler (MMCSS) Games and Audio profiles for responsiveness
 4. **Desktops:** turns on the Ultimate Performance power plan (keeping your display, sleep and lid settings), turns off power throttling, and sets processor boost to Aggressive at Guaranteed
-5. **Laptops:** sets processor boost to Aggressive at Guaranteed when plugged in and Efficient Aggressive on battery. Switches a Windows built-in plan to Balanced and sets the plugged-in power mode to Best performance. Manufacturer and custom power plans are kept.
+5. **Laptops:** sets processor boost to Aggressive at Guaranteed when plugged in and Efficient Aggressive on battery. Switches a Windows built-in plan to Balanced and sets the plugged-in power mode to Best performance. Manufacturer and custom power plans are kept as-is because I do not have time to test how they differ and how they are affected.
 6. **Virtual machines:** power changes are skipped
 
 ### BeardSweeper disk cleanup (Tools 2 or `/CLEANUP`)
@@ -263,9 +264,9 @@ More comprehensive than most cleanup tools:
 - Windows temp files, logs, crash dumps, error reports, thumbnail and icon caches, Delivery Optimization and update caches
 - Per-user temp files and browser caches for Chrome, Edge and Firefox
 - Disk Cleanup and component-store cleanup
-- Disk space before and after
+- Disk space before and after for comparison
 
-Interactive runs also ask about Microsoft app caches (Teams, Outlook, OneDrive, Office), the Recycle Bin, GPU shader caches, a Windows Search index reset, iOS backups and previous Windows installations. Apps that aren't installed are skipped and reported as "not found". `/CLEANUP` skips all optional items.
+Interactive runs also ask about Microsoft app caches (Teams, Outlook, OneDrive, Office), the Recycle Bin, GPU shader caches, a Windows Search index reset, iOS backups and previous Windows installations. Apps that aren't installed are skipped and reported as "not found". `/CLEANUP` skips all optional items by default to be safe.
 
 ### WinGet updates (Tools 3 or `/WINGET`)
 
@@ -287,14 +288,14 @@ When reporting an issue on GitHub, please attach the log.
 
 ## Known limitations
 
-- EnableFeeds may be blocked by Windows on some PCs. TBOK reports it and continues.
-- AppX reinstall during Undo needs internet and Microsoft Store access.
+- EnableFeeds registry key may be blocked by Windows on some PCs. TBOK reports it and continues.
+- AppX reinstall during Undo needs internet and Microsoft Store access and installs the latest version.
 - Cleanup deletions, WinGet upgrades and DISM component cleanup cannot be undone.
-- Laptops on a manufacturer or custom power plan keep that plan, so power mode isn't changed. The plugged-in power mode can only be set while plugged in.
+- Laptops on a manufacturer or custom power plan keep that plan, so power mode isn't changed. The plugged-in power mode can only be set while plugged in, so plug it in.
 - Telemetry level 0 takes effect on Enterprise and Education. Home and Pro apply their lowest supported level, Required.
 
 ---
 
-MORE TO COME, but only after testing. I am not going to add anything that is a placebo or an unverified improvement.
-
+MORE TO COME, but only after testing. I am not going to add anything that is a placebo or an unverified improvement in testing.
+*Excluding Raphire's sysprep mode for default profile application.
 **Effects vary by Windows build, hardware and workload. Review the code and test on representative devices before broad deployment; no optimizer can guarantee that every feature or application stays unaffected. Some operations depend on the Windows edition or hardware and may be skipped or fail, so review the log after each run. Some settings are tradeoffs or preferences, so potentially disruptive choices are opt-in through switches. Settings can still affect application behavior, accessibility, security tooling or performance on a particular device. Measure performance before and after rather than assuming a particular improvement. Changes can affect user workflows, and you can reverse them with Undo.
