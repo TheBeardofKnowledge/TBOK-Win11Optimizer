@@ -75,6 +75,10 @@ Devices and monitoring > Scripts and remediations > Create:
 
 ## Changelog
 
+### 1.3.2
+
+- Restrict `%ProgramData%\TBOK-Optimizer` to SYSTEM and the built-in Administrators group. This folder holds `remediation.log` and, when System Restore is unavailable, full HKLM/HKCU registry exports. Inherited read access for standard users is removed and existing files are tightened on the next run. Administrators keep full access through the well-known Administrators SID (`S-1-5-32-544`).
+
 ### 1.3.1
 
 - Require a restore point before applying changes; registry exports alone are not treated

@@ -459,6 +459,7 @@ REM Usage: call :SaveGamingPowerOriginal "NAME" "VALUE". The first saved value i
 setlocal EnableExtensions DisableDelayedExpansion
 set "GP_FILE=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\gaming-power.original"
 if not exist "%ProgramData%\TBOK\Rollback\Baseline\OriginalState" mkdir "%ProgramData%\TBOK\Rollback\Baseline\OriginalState" >nul 2>&1
+if exist "%ProgramData%\TBOK\Rollback\Baseline\OriginalState" call :ApplyGeneratedUndoPackageAcl "%ProgramData%\TBOK\Rollback\Baseline\OriginalState"
 if exist "%GP_FILE%" "%SystemRoot%\System32\findstr.exe" /B /I /L /C:"%~1=" "%GP_FILE%" >nul 2>&1 && (endlocal&exit /b 0)
 >>"%GP_FILE%" echo(%~1=%~2
 endlocal&exit /b 0
@@ -3998,6 +3999,8 @@ if not defined TBOK_STATE_MANIFEST set "TBOK_STATE_MANIFEST=%ProgramData%\TBOK\R
 if not defined TBOK_STATE_INDEX set "TBOK_STATE_INDEX=%ProgramData%\TBOK\Rollback\Baseline\OriginalState\captured.index"
 if not exist "%TBOK_STATE_ROOT%" mkdir "%TBOK_STATE_ROOT%" >nul 2>&1
 if not exist "%TBOK_STATE_ROOT%" (endlocal&call :LOG CRITICAL: Selective-state baseline directory could not be created.&exit /b 1)
+call :ApplyGeneratedUndoPackageAcl "%TBOK_STATE_ROOT%"
+if errorlevel 1 call :LOG WARNING: Baseline directory ACL could not be restricted to Local System and Administrators.
 if not exist "%TBOK_STATE_MANIFEST%" (
   set "TBOK_MANIFEST_ENV=%TBOK_STATE_MANIFEST%"
   "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$h=[ordered]@{Kind='Header';FormatVersion=2;ConflictPolicy='PreserveExternalChanges';ComputerName=$env:COMPUTERNAME;Created=(Get-Date).ToString('o');TBOKVersion=$env:VERSION};$h|ConvertTo-Json -Compress|Set-Content -LiteralPath $env:TBOK_MANIFEST_ENV -Encoding UTF8" >>"%LOGFILE%" 2>&1
@@ -4286,14 +4289,15 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "UndoAclRoot=%~1"
 if not defined UndoAclRoot (endlocal&exit /b 87)
 if not exist "%UndoAclRoot%" (endlocal&exit /b 3)
-REM   Restrict the generated Undo package to Local System and the built-in local
-REM   Administrators group. Authorized local, domain, Entra ID, MDM, and device
-REM   administrators receive access through membership in S-1-5-32-544.
-"%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /inheritance:r >nul 2>&1
+REM   Restrict the generated Undo package and rollback baseline to Local System
+REM   and the built-in local Administrators group. Authorized local, domain,
+REM   Entra ID, MDM, and device administrators receive access through
+REM   membership in S-1-5-32-544. /T also tightens files from earlier runs.
+"%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /inheritance:r /T /C /Q >nul 2>&1
 if errorlevel 1 (endlocal&exit /b 1)
-"%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /grant:r "*S-1-5-18:(OI)(CI)F" >nul 2>&1
+"%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /grant:r "*S-1-5-18:(OI)(CI)F" /T /C /Q >nul 2>&1
 if errorlevel 1 (endlocal&exit /b 1)
-"%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /grant:r "*S-1-5-32-544:(OI)(CI)F" >nul 2>&1
+"%SystemRoot%\System32\icacls.exe" "%UndoAclRoot%" /grant:r "*S-1-5-32-544:(OI)(CI)F" /T /C /Q >nul 2>&1
 if errorlevel 1 (endlocal&exit /b 1)
 set "UndoAclRootEnv=%UndoAclRoot%"
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^

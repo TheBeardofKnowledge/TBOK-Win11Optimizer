@@ -24,7 +24,7 @@ Intune : configurer "Run this script using the logged-on credentials" = No (exec
 - Plus aucun True/False dans la sortie standard.
 #>
 
-$ScriptVersion = '1.3.1'
+$ScriptVersion = '1.3.2'
 $MarkerPath = 'HKLM:\SOFTWARE\TBOK-Optimizer'
 $LogDir = "$env:ProgramData\TBOK-Optimizer"
 $LogFile = Join-Path $LogDir 'remediation.log'
@@ -58,6 +58,14 @@ $Config.Telemetry = @{
 }
 
 New-Item -Path $LogDir -ItemType Directory -Force | Out-Null
+# Restrict the log and registry-backup folder to SYSTEM and the built-in
+# Administrators group. SIDs avoid localized group names, and /T also tightens
+# files left by earlier runs. Administrators keep full access through S-1-5-32-544.
+$script:LogDirAclOk = $false
+if (Test-Path -LiteralPath $LogDir) {
+    $null = & "$env:SystemRoot\System32\icacls.exe" $LogDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /C /Q 2>&1
+    $script:LogDirAclOk = ($LASTEXITCODE -eq 0)
+}
 
 $script:FailureCount = 0
 New-Item -Path $MarkerPath -Force | Out-Null
@@ -163,6 +171,9 @@ function Set-ServiceStartupSafely {
 
 $RebootRequired = $false
 Write-Log "=== Remediation started (v$ScriptVersion) ==="
+if (-not $script:LogDirAclOk) {
+    Write-Log 'WARNING: log and registry-backup directory could not be restricted to SYSTEM and Administrators.'
+}
 
 # --- Point de restauration (avec repli backup registre si echec) ---
 if ($Config.CreateRestorePoint) {
@@ -192,6 +203,9 @@ if ($Config.CreateRestorePoint) {
     }
     if (-not $rpOk) {
         $fallbackOk = Invoke-Safely -PassThru "Fallback: export HKLM/HKCU registry backup" {
+            if (-not $script:LogDirAclOk) {
+                throw 'the log and registry-backup directory is not restricted to Administrators'
+            }
             reg export HKLM (Join-Path $LogDir 'HKLM-backup.reg') /y | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "reg export HKLM exited $LASTEXITCODE" }
             reg export HKCU (Join-Path $LogDir 'HKCU-backup.reg') /y | Out-Null
