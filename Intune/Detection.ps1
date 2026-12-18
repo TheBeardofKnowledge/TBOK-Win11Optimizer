@@ -8,7 +8,7 @@ Le pagefile est relu dans PagingFiles, la valeur que la remediation ecrit : meme
 meme calcul de RAM (installee, pas TotalPhysicalMemory).
 #>
 
-$ScriptVersion = '1.3.1'
+$ScriptVersion = '1.3.2'
 $MarkerPath = 'HKLM:\SOFTWARE\TBOK-Optimizer'
 $MmPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
 
