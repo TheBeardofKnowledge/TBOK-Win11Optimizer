@@ -126,6 +126,12 @@ function Set-ServiceStartupSafely {
     foreach ($svc in $services) {
         $current = Get-ServiceStartupType -Name $svc.Name
         if ($current -eq $StartupType) { continue }
+        # Match the batch script: never re-enable a service an administrator disabled.
+        # SysMain is the exception because TBOK manages it by hardware policy.
+        if ($current -eq 'Disabled' -and $StartupType -ne 'Disabled' -and $svc.Name -ine 'SysMain') {
+            Write-Log "PRESERVED DISABLED: service $($svc.Name) remained Disabled (requested $StartupType)"
+            continue
+        }
         try {
             if ($StartupType -eq 'DelayedAutomatic') {
                 $null = sc.exe config $svc.Name start= delayed-auto
@@ -233,7 +239,7 @@ if ($Config.ApplyPerformanceTweaks) {
     Invoke-Safely "Set SystemResponsiveness to 10" {
         Set-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' SystemResponsiveness DWord 10
     }
-    Invoke-Safely "Set service shutdown wait to 15 seconds" {
+    Invoke-Safely "Set service shutdown wait to 5 seconds (5000 ms)" {
         Set-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control' WaitToKillServiceTimeout String '5000'
     }
     Invoke-Safely "Enable long path support" {
