@@ -155,6 +155,7 @@ Settings are chosen per PC, so a setting is only written where it actually does 
 - **Hardware:** RAM size, SSD or HDD, desktop or laptop, virtual machine, neural processor (NPU)
 - **Windows build:** Windows 10-only and Windows 11-only settings are applied only where they exist
 - **Managed PCs:** domain- and Microsoft Entra ID-joined PCs keep their organization's telemetry, Delivery Optimization and Widgets policies
+- **Microsoft Defender for Endpoint:** TBOK does not disable Defender services or real-time protection. On Windows 10 1809 and later, the Defender for Endpoint EDR service does not depend on DiagTrack, so disabling Windows telemetry does not stop endpoint detection and response. Domain- and Microsoft Entra ID-joined PCs keep their organization's telemetry settings. The Defender scan CPU limit applies only to scheduled and manual scans.
 - **Windows Insider builds:** keep the diagnostic settings Insider builds need
 - **Virtual machines:** skip power plan, power throttling and processor boost changes, which the host controls
 - **Office:** Office telemetry settings are applied only for installed Office versions
@@ -194,7 +195,7 @@ Settings are chosen per PC, so a setting is only written where it actually does 
    16. Turns off Recall and AI data analysis, and on Copilot+ PCs, Click to Do and the Settings agent (not on managed PCs; Microsoft 365 Copilot is not affected)
    17. Turns off Windows Widgets by policy (Windows 11, not on managed PCs)
    18. Enables detailed startup, shutdown, sign-in and sign-out messages, so you can see what Windows is doing (you can disable this in the tools menu)
-7. **Telemetry** (skipped on managed PCs and Insider builds): sets the lowest diagnostic data level and turns off the DiagTrack service and listener. On Home and Pro, Windows applies its lowest level, Required.
+7. **Telemetry** (skipped on managed PCs and Insider builds): sets the lowest diagnostic data level and turns off the DiagTrack service and listener. On Home and Pro, Windows applies its lowest level, Required. Telemetry changes do not touch Microsoft Defender for Endpoint or Defender Antivirus services. Endpoint Analytics, Update Compliance and Windows Update for Business reports still require diagnostic data; they are left untouched on managed PCs and may not work on a personal PC with telemetry disabled.
 8. **Network:** restores TCP autotuning to Normal if it was restricted, and enables RSS on capable network adapters
 9. **System drive:** runs Windows' optimization for the detected media type (TRIM for SSDs, defrag for HDDs)
 
@@ -292,7 +293,7 @@ When reporting an issue on GitHub, please attach the log.
 - AppX reinstall during Undo needs internet and Microsoft Store access and installs the latest version.
 - Cleanup deletions, WinGet upgrades and DISM component cleanup cannot be undone.
 - Laptops on a manufacturer or custom power plan keep that plan, so power mode isn't changed. The plugged-in power mode can only be set while plugged in, so plug it in.
-- Telemetry level 0 takes effect on Enterprise and Education. Home and Pro apply their lowest supported level, Required.
+- Telemetry level 0 takes effect on Enterprise and Education. Home and Pro apply their lowest supported level, Required. Disabling telemetry can stop Endpoint Analytics, Update Compliance and Windows Update for Business reports. Microsoft Defender for Endpoint does not depend on DiagTrack on Windows 10 1809 and later; TBOK leaves all Defender services and real-time protection unchanged.
 
 ---
 

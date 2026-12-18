@@ -9197,6 +9197,8 @@ REM  call :SetRequiredRegistryValue "HKLM\SOFTWARE\Policies\Microsoft\Windows\St
 call :LOG Storage Sense enabled with temporary-file cleanup when disk space is low.
 
 :systemtelemetry
+REM   Microsoft Defender for Endpoint does not have a direct DiagTrack dependency on Windows 10 1809 and later.
+REM   Defender services and real-time protection are not modified here. Reference: https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-onboarding
 call :Status "[09/17] Applying telemetry and diagnostic policy..."
 if /I not "!TBOK_WINDOWS_INSIDER_STATE!"=="NotActive" (
     call :LOG NOTICE: Windows Insider protection is active. Diagnostic-data policy, DiagTrack service, and Diagtrack-Listener changes are omitted.
