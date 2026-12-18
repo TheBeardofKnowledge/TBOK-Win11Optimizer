@@ -7,7 +7,7 @@
 
 A business-ready, hardware-aware and edition-aware Windows 10 and Windows 11 configuration and cleanup script for personal PCs and managed workstations.
 
-It changes Windows settings, policies, services and per-user preferences to improve system responsiveness, improve and reduce RAM useage, improve gaming and workstation performance, and increase user privacy. Every change it makes is recorded first, so it can be undone.
+It changes Windows settings, policies, services and per-user preferences to reduce background activity and resource use, improve privacy, and tune gaming and workstation responsiveness. Configuration changes are recorded before they are applied so they can be undone. Cleanup deletions, WinGet updates and DISM component cleanup cannot be undone; see Known limitations.
 
 **Current version:** 1.8.1 - see the [release notes](https://github.com/TheBeardofKnowledge/TBOK-Win11Optimizer/blob/main/1.8.1%20Release%20Notes.md) and [changelog](https://github.com/TheBeardofKnowledge/TBOK-Win11Optimizer/blob/main/1.8.1%20Changelog.md).
 
@@ -25,7 +25,7 @@ You see, most debloat tools* only change the user account you ran them with... b
 
 This is a problem for custom PC builders and IT people: they tune a PC after install, but when a new person signs in with their own account, all the bad settings and bloat come back.
 
-So let's fix that, and make it so easy and safe that it removes any hurdles.**
+So let's fix that and make it straightforward to apply, with the known limitations documented below.**
 
 TBOK applies per-user settings to every eligible existing profile **and** to the Default profile, so future accounts get them too. Service and special profiles are excluded.
 
@@ -117,7 +117,7 @@ TBOKwinOptimizer.bat /OPTIMIZE /CLEANUP /RESTART /REMOTELIST computers.txt
 
 ## Undo / Restore - newly added in v1.8.0
 
-Before TBOK changes a setting, it records that setting's **original** value. Running Optimize or Gaming again never overwrites the first value it recorded, so you can always get back to how the PC was before TBOK.
+Before TBOK changes a setting, it records that setting's **original** value. Running Optimize or Gaming again never overwrites the first value it recorded, so recorded configuration settings can be returned to their state before TBOK.
 
 TBOK builds a machine-specific Undo package under `%ProgramData%\TBOK\Undo\Original`. It is locked to that PC, restricted to SYSTEM and Administrators, and checked against a SHA-256 hash before it runs.
 
